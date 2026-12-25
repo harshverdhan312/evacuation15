@@ -77,7 +77,7 @@ class VaultAction implements InteractableEntity {
  */
 export class Ch6TruthScene implements Disposable {
   readonly scene: THREE.Scene;
-  readonly spawnPos: [number, number, number] = [0, 0, 22];
+  readonly spawnPos: [number, number, number] = [0, 0, 15];
   readonly spawnYaw = 0;
 
   private readonly assets: AssetManager;
@@ -90,6 +90,7 @@ export class Ch6TruthScene implements Disposable {
   private readonly wardenEyeMat: THREE.MeshStandardMaterial;
   private readonly sweepBeam: THREE.Mesh;
   private readonly pylonMats: THREE.MeshStandardMaterial[] = [];
+  private readonly pylonLights: THREE.PointLight[] = [];
   private readonly pylonDisabled = [false, false, false];
   private readonly consoleMat: THREE.MeshStandardMaterial;
   private readonly orbitalStars: THREE.Points;
@@ -112,12 +113,17 @@ export class Ch6TruthScene implements Disposable {
     this.scene.background = new THREE.Color('#0c121b');
     this.scene.fog = new THREE.FogExp2('#0e1622', 0.014);
 
-    const hemi = new THREE.HemisphereLight('#6ca8c4', '#26201a', 0.85);
+    const hemi = new THREE.HemisphereLight('#84b9d4', '#2e2620', 1.15);
     this.scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight('#cbe9ff', 1.4);
+    this.keyLight = new THREE.DirectionalLight('#d8f0ff', 1.6);
     this.keyLight.position.set(14, 28, 12);
     this.scene.add(this.keyLight);
+
+    // Central subterranean cyan vault uplight for strong boss-arena silhouette contrast.
+    const vaultFill = new THREE.PointLight('#3fd1b2', 30, 42, 1.3);
+    vaultFill.position.set(0, 8.5, -4);
+    this.scene.add(vaultFill);
 
     // Circular Vault 15 chamber floor & outer perimeter ring.
     const floor = new THREE.Mesh(
@@ -138,15 +144,15 @@ export class Ch6TruthScene implements Disposable {
       this.addStaticBox([fx, 3.0, fz], [0.4, 6.0, 0.4], '#394048', 'metal_grate', 0.5);
       this.scene.add(new THREE.PointLight('#ffdfaa', 18, 18, 1.6).translateX(fx).translateY(5.6).translateZ(fz));
     }
-    // Perimeter steel walls enclosing Vault 15 arena.
+    // Perimeter steel walls enclosing Vault 15 arena (radius 25.5 -> southern inner wall at z = 20.7).
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      const wx = Math.cos(a) * 24.5;
-      const wz = -4 + Math.sin(a) * 24.5;
+      const wx = Math.cos(a) * 25.5;
+      const wz = -4 + Math.sin(a) * 25.5;
       const seg = new THREE.Mesh(
-        new THREE.BoxGeometry(13.5, 16, 1.2),
+        new THREE.BoxGeometry(14.0, 16, 1.2),
         new THREE.MeshStandardMaterial({
-          color: i % 2 === 0 ? '#27303c' : '#1b2430',
+          color: i % 2 === 0 ? '#2f3a48' : '#212b38',
           roughness: 0.65,
           metalness: 0.35,
         })
@@ -156,7 +162,7 @@ export class Ch6TruthScene implements Disposable {
       this.scene.add(seg);
       this.physics.addStaticBox(SCENE_SCOPE, {
         center: { x: wx, y: 4, z: wz },
-        halfExtents: { x: 6.8, y: 4.5, z: 0.8 },
+        halfExtents: { x: 7.0, y: 4.5, z: 0.8 },
         rotationEuler: { x: 0, y: -a + Math.PI * 0.5, z: 0 },
       });
     }
@@ -203,6 +209,10 @@ export class Ch6TruthScene implements Disposable {
       const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), pMat);
       orb.position.set(px, 4.7, pz);
       this.scene.add(orb);
+      const pLight = new THREE.PointLight('#ff4c3d', 22, 18, 1.5);
+      pLight.position.set(px, 4.5, pz);
+      this.scene.add(pLight);
+      this.pylonLights.push(pLight);
 
       deps.interaction.register(
         new VaultAction({
@@ -288,6 +298,8 @@ export class Ch6TruthScene implements Disposable {
       this.pylonDisabled[0] = true;
       this.pylonDisabled[1] = true;
       this.pylonDisabled[2] = true;
+      this.pylonMats.forEach((m) => m.emissive.set('#3fd1b2'));
+      this.pylonLights.forEach((l) => l.color.set('#3fd1b2'));
       this.wardenDefeated = true;
       this.wardenGroup.visible = false;
       this.consoleMat.emissiveIntensity = 3.0;
@@ -306,6 +318,8 @@ export class Ch6TruthScene implements Disposable {
     this.pylonDisabled[idx] = true;
     const mat = this.pylonMats[idx];
     if (mat) mat.emissive.set('#3fd1b2');
+    const light = this.pylonLights[idx];
+    if (light) light.color.set('#3fd1b2');
     this.deps.audio.playDirectivePulse();
     this.deps.bus.emit('camera:shake', { intensity: 0.12, durationSec: 0.45 });
 
@@ -357,6 +371,13 @@ export class Ch6TruthScene implements Disposable {
       this.wardenGroup.position.y = 5.2 + Math.sin(this.elapsed * 1.6) * 0.4;
 
       this.burstTimer += fixedDt;
+      // Telegraph the Warden's sweeping burst for the final 0.8s so players can raise [V] Shield!
+      if (this.burstTimer > 2.8) {
+        const charge = (this.burstTimer - 2.8) / 0.8;
+        this.wardenEyeMat.emissiveIntensity = 3.4 + charge * 4.0;
+      } else {
+        this.wardenEyeMat.emissiveIntensity = 3.4;
+      }
       if (this.burstTimer > 3.6) {
         this.burstTimer = 0;
         const bm = this.sweepBeam.material as THREE.MeshBasicMaterial;

@@ -708,6 +708,15 @@ export class GameCore implements Disposable {
   }
 
   private applyPlayerDamage(amount: number): void {
+    // Never hit the player while paused, reading a modal, on the menu, or on end cards.
+    if (
+      !this.input.isPointerLocked ||
+      this.hud?.hasOpenModal ||
+      this.endCardActive ||
+      this.state !== 'PLAYING'
+    ) {
+      return;
+    }
     this.playerHealth = Math.max(0, this.playerHealth - amount);
     this.bus.emit('player:healthChanged', { health: this.playerHealth, damaged: true });
     this.narrative.showSubtitle(this.t('sub.ch3_hit', 'Hit! Press [H] to heal.'), 2.8, 'DAN');
@@ -715,8 +724,9 @@ export class GameCore implements Disposable {
       this.playerHealth = 100;
       this.bus.emit('player:healthChanged', { health: 100, damaged: false });
       this.narrative.showSubtitle('Respawned at chapter checkpoint.', 2.6, 'SYSTEM');
-      if (this.ch3Scene && this.player) {
-        this.player.setTransform(this.ch3Scene.spawnPos, this.ch3Scene.spawnYaw, 0, false);
+      const scene = this.currentScene;
+      if (scene && this.player) {
+        this.player.setTransform(scene.spawnPos, scene.spawnYaw, 0, false);
       }
     }
   }
@@ -1266,10 +1276,23 @@ export class GameCore implements Disposable {
       snap.objectives.active,
       snap.objectives.completed
     );
+    let restorePos = snap.player.position;
+    let restoreYaw = snap.player.yaw;
+    let restorePitch = snap.player.pitch;
+    // Rescue any existing save trapped outside Chapter 6's old southern wall (radius around 0, -4).
+    if (
+      snap.cellId === 'cell_ch6_truth' &&
+      this.ch6Scene &&
+      Math.hypot(restorePos[0], restorePos[2] + 4) > 21.0
+    ) {
+      restorePos = this.ch6Scene.spawnPos;
+      restoreYaw = this.ch6Scene.spawnYaw;
+      restorePitch = 0;
+    }
     this.player.setTransform(
-      snap.player.position,
-      snap.player.yaw,
-      snap.player.pitch,
+      restorePos,
+      restoreYaw,
+      restorePitch,
       snap.player.crouched
     );
     this.player.setFlashlightState(snap.player.flashlightOn);
