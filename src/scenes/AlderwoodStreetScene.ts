@@ -17,6 +17,7 @@ import {
 } from '@/engine/ProceduralTextures';
 import { buildDetailedVehicle } from '@/engine/VehicleFactory';
 import type { NarrativeSystem } from '@/gameplay/NarrativeSystem';
+import { StreetChaosController } from './StreetChaosBuilder';
 
 const SCENE_SCOPE = 'scene:alderwood_street';
 
@@ -73,6 +74,7 @@ export class AlderwoodStreetScene implements Disposable {
 
   private readonly npcs: StreetNpc[] = [];
   private readonly smokePuffs: THREE.Mesh[] = [];
+  private readonly chaos: StreetChaosController;
   private readonly scoutCraft: THREE.Group;
   private readonly scoutCoreMat: THREE.MeshStandardMaterial;
   private readonly scoutBeam: THREE.Mesh;
@@ -240,6 +242,26 @@ export class AlderwoodStreetScene implements Disposable {
       this.createNpc(8.5, 0.2, -12.8, '#384b63', '#d9b59a', 'idle', 0, 0, 0)
     );
 
+    // --- 6b. AVENGERS-STYLE STREET CHAOS (fleeing crowd, burning wrecks, rubble, papers, flybys) ---
+    this.chaos = new StreetChaosController({
+      scene: this.scene,
+      physics: this.physics,
+      scope: SCENE_SCOPE,
+      smokeTex,
+      bus: deps.bus,
+      preset: deps.initialPreset,
+      zMin: -17,
+      zMax: 12,
+      runnerLanes: [-9.2, -6.8, -1.2, 2.2, 7.6, 9.5],
+      extraBystanderCount: 6,
+      wrecks: [
+        [2.8, 3.8, -0.58, 0.0, '#d9a520', true],     // burning yellow taxi angled across lane
+        [-4.2, -14.2, 0.72, 2.7, '#7d342c', true],  // flipped red SUV burning near barricade
+        [7.2, 8.6, 0.48, 0.0, '#3e546b', false],    // crashed sedan near curb
+      ],
+      enableSkylineBlasts: true,
+    });
+
     // --- 7. THE DIRECTIVE SCOUT CRAFT (hidden high in mist until cliffhanger!) ---
     const craftRefs = this.buildDirectiveScoutCraft();
     this.scoutCraft = craftRefs.group;
@@ -302,7 +324,8 @@ export class AlderwoodStreetScene implements Disposable {
       }
     }
 
-    // Smoke drift.
+    // Smoke drift & chaotic fleeing crowd / burning wrecks / papers / flybys.
+    this.chaos.update(fixedDt, this.cliffhangerStarted, this.powerBlackout);
     for (let i = 0; i < this.smokePuffs.length; i++) {
       const puff = this.smokePuffs[i];
       if (!puff) continue;
@@ -364,10 +387,10 @@ export class AlderwoodStreetScene implements Disposable {
       );
       this.scoutCraft.rotation.z = Math.sin(this.elapsed * 0.4) * 0.035;
       this.scoutCoreMat.emissiveIntensity = 1.6 + Math.sin(this.elapsed * 5.0) * 0.9;
-      // Darken overcast sky mood smoothly as craft arrives.
-      this.bgColor.lerp(new THREE.Color('#273342'), fixedDt * 0.6);
+      // Shift sunny daylight toward dramatic storm-shadow as craft arrives (stays readable!).
+      this.bgColor.lerp(new THREE.Color('#3a4b63'), fixedDt * 0.55);
       this.fog.color.copy(this.bgColor);
-      this.hemi.intensity = THREE.MathUtils.lerp(this.hemi.intensity, 0.35, fixedDt * 0.5);
+      this.hemi.intensity = THREE.MathUtils.lerp(this.hemi.intensity, 0.62, fixedDt * 0.45);
     }
 
     // Expanding shockwave ring during pulse beat.
@@ -457,8 +480,8 @@ export class AlderwoodStreetScene implements Disposable {
     for (const m of this.headlightMats) m.emissiveIntensity = 0;
     this.cruiserLightRed.intensity = 0;
     this.cruiserLightBlue.intensity = 0;
-    this.keyLight.intensity = 0.25;
-    this.hemi.intensity = 0.14;
+    this.keyLight.intensity = 0.55;
+    this.hemi.intensity = 0.38;
   }
 
   private buildStreetlight(x: number, z: number): void {

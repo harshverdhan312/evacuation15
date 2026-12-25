@@ -26,6 +26,7 @@ import type {
 } from '@/gameplay/InteractionSystem';
 import type { InventorySystem } from '@/gameplay/InventorySystem';
 import type { NarrativeSystem } from '@/gameplay/NarrativeSystem';
+import { StreetChaosController } from './StreetChaosBuilder';
 
 const SCENE_SCOPE = 'scene:ch2_evacuation';
 
@@ -98,6 +99,7 @@ export class Ch2EvacuationScene implements Disposable {
   private readonly directiveShips: THREE.Group[] = [];
   private readonly scanBeams: THREE.Mesh[] = [];
   private readonly smokePuffs: THREE.Mesh[] = [];
+  private readonly chaos: StreetChaosController;
   private readonly radioBeaconMat: THREE.MeshStandardMaterial;
   private readonly mayaHuman: ArticulatedHuman;
   private readonly marcusHuman: ArticulatedHuman;
@@ -392,6 +394,27 @@ export class Ch2EvacuationScene implements Disposable {
       this.smokePuffs.push(puff);
     }
 
+    // --- 7. AVENGERS-STYLE EVACUATION CHAOS (fleeing crowds, burning taxis, rubble, papers, flybys) ---
+    this.chaos = new StreetChaosController({
+      scene: this.scene,
+      physics: this.physics,
+      scope: SCENE_SCOPE,
+      smokeTex,
+      bus: deps.bus,
+      preset: deps.initialPreset,
+      zMin: -26,
+      zMax: 24,
+      runnerLanes: [-6.8, -1.8, 1.5, 8.2, 10.6],
+      extraBystanderCount: 6,
+      wrecks: [
+        [-2.2, 17.5, 0.62, 0.0, '#d9a520', true],    // burning yellow cab near entry
+        [5.8, 4.0, -0.52, 2.8, '#87382e', true],     // flipped SUV burning opposite clinic
+        [-5.2, -11.5, 0.44, 0.0, '#c8cfd6', true],   // burning wrecked hatchback near triage bus
+        [9.0, -2.5, -0.18, 0.0, '#3e4d5e', false],   // stalled sedan on right lane
+      ],
+      enableSkylineBlasts: true,
+    });
+
     this.assets.trackObject3D(SCENE_SCOPE, this.scene);
     this.applyQuality(deps.initialPreset);
   }
@@ -413,6 +436,7 @@ export class Ch2EvacuationScene implements Disposable {
     }
 
     this.radioBeaconMat.emissiveIntensity = 1.2 + Math.sin(this.elapsed * 4.2) * 1.1;
+    this.chaos.update(fixedDt, false, false);
     updateHumanIdle(this.mayaHuman, fixedDt, this.elapsed, 0.4);
     updateHumanIdle(this.marcusHuman, fixedDt, this.elapsed, 1.8);
     this.marcusHuman.armR.rotation.z = -0.62 + Math.sin(this.elapsed * 2.6) * 0.25;
