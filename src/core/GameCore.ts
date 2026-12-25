@@ -520,6 +520,7 @@ export class GameCore implements Disposable {
       this.inventory.hasItem('flashlight')
     );
     this.renderer.setActiveCamera(this.player.camera);
+    this.attachCameraToActiveScene();
 
     if (import.meta.env.DEV) {
       this.mountMinimalHud();
@@ -567,7 +568,14 @@ export class GameCore implements Disposable {
     if (!this.inventory.hasItem('apt_keys')) this.inventory.addItem('apt_keys', 1);
   }
 
+  private attachCameraToActiveScene(): void {
+    if (!this.player || !this.currentScene) return;
+    this.player.camera.removeFromParent();
+    this.currentScene.scene.add(this.player.camera);
+  }
+
   private disposeAllScenes(): void {
+    this.player?.camera.removeFromParent();
     this.aptScene?.dispose();
     this.aptScene = null;
     this.bldgScene?.dispose();
@@ -609,6 +617,7 @@ export class GameCore implements Disposable {
         this.transitionToBuilding();
       },
     });
+    this.attachCameraToActiveScene();
   }
 
   private mountBuildingCell(): void {
@@ -639,6 +648,7 @@ export class GameCore implements Disposable {
     this.audio.setSirensKilled(false);
     this.audio.setExteriorOpenness(0.18);
     this.audio.setTension(0.5);
+    this.attachCameraToActiveScene();
   }
 
   private mountStreetCell(): void {
@@ -664,6 +674,7 @@ export class GameCore implements Disposable {
     this.audio.setSirensKilled(false);
     this.audio.setExteriorOpenness(1.0);
     this.audio.setTension(0.75);
+    this.attachCameraToActiveScene();
   }
 
   private mountCh2Cell(): void {
@@ -693,6 +704,7 @@ export class GameCore implements Disposable {
     this.audio.setSirenWarble(false);
     this.audio.setExteriorOpenness(0.85);
     this.audio.setTension(0.58);
+    this.attachCameraToActiveScene();
   }
 
   private applyPlayerDamage(amount: number): void {
@@ -742,6 +754,7 @@ export class GameCore implements Disposable {
     this.audio.setSirensKilled(false);
     this.audio.setExteriorOpenness(0.3);
     this.audio.setTension(0.82);
+    this.attachCameraToActiveScene();
   }
 
   private mountCh4Cell(): void {
@@ -772,6 +785,7 @@ export class GameCore implements Disposable {
     this.audio.setSirensKilled(false);
     this.audio.setExteriorOpenness(0.12);
     this.audio.setTension(0.62);
+    this.attachCameraToActiveScene();
   }
 
   private mountCh5Cell(): void {
@@ -805,6 +819,7 @@ export class GameCore implements Disposable {
     this.audio.setSirensKilled(false);
     this.audio.setExteriorOpenness(0.75);
     this.audio.setTension(0.86);
+    this.attachCameraToActiveScene();
   }
 
   private mountCh6Cell(): void {
@@ -838,6 +853,7 @@ export class GameCore implements Disposable {
     this.audio.setSirensKilled(false);
     this.audio.setExteriorOpenness(0.45);
     this.audio.setTension(0.95);
+    this.attachCameraToActiveScene();
   }
 
   private transitionToCh6(): void {
@@ -1368,9 +1384,10 @@ export class GameCore implements Disposable {
     if (this.player && this.interaction) {
       this.player.setViewmodelVisible(this.state !== 'MENU' && !this.endCardActive);
       this.interaction.update(dt, this.player.camera, active);
-      if (active) {
-        this.hud?.updateCompass(this.player.getLookAngles().yaw);
-      }
+      this.hud?.updateCompass(
+        this.player.getLookAngles().yaw,
+        this.state === 'PLAYING' && !this.hud.hasOpenModal && !this.menu?.isBlocking
+      );
     }
     this.input.endFrame();
   }

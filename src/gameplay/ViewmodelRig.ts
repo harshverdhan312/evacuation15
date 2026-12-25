@@ -142,13 +142,13 @@ export class ViewmodelRig {
     };
 
     this.leftArm = buildHandArm(false);
-    this.leftArm.position.set(-0.27, -0.27, -0.34);
-    this.leftArm.rotation.set(0.18, 0.16, 0.08);
+    this.leftArm.position.set(-0.24, -0.21, -0.36);
+    this.leftArm.rotation.set(0.24, 0.22, 0.08);
     this.root.add(this.leftArm);
 
     this.rightArm = buildHandArm(true);
-    this.rightArm.position.set(0.28, -0.26, -0.34);
-    this.rightArm.rotation.set(0.2, -0.18, -0.08);
+    this.rightArm.position.set(0.25, -0.20, -0.36);
+    this.rightArm.rotation.set(0.26, -0.22, -0.08);
     this.root.add(this.rightArm);
 
     // Compact anodized aluminum Flashlight held naturally in right hand!
@@ -180,9 +180,9 @@ export class ViewmodelRig {
     this.torchMesh.visible = false;
     this.rightArm.add(this.torchMesh);
 
-    // Subtle dedicated soft fill light so hands remain readable even in dark Metro Line 3!
-    const handFill = new THREE.PointLight('#d8e2eb', 0.55, 1.5, 2);
-    handFill.position.set(0, 0.22, -0.1);
+    // Dedicated soft fill light so hands remain clearly readable in every chapter.
+    const handFill = new THREE.PointLight('#e8eef5', 1.25, 2.2, 2);
+    handFill.position.set(0, 0.18, -0.08);
     this.root.add(handFill);
   }
 
@@ -239,17 +239,17 @@ export class ViewmodelRig {
     const leftThrust = -this.pulseKick * 0.14;
 
     this.leftArm.position.set(
-      -0.27 + bobX * 0.7,
-      -0.27 + bobY + sprintDrop + leftLift,
-      -0.34 + leftThrust
+      -0.24 + bobX * 0.7,
+      -0.21 + bobY + sprintDrop + leftLift,
+      -0.36 + leftThrust
     );
-    this.leftArm.rotation.x = 0.18 + this.pulseKick * 0.35;
+    this.leftArm.rotation.x = 0.24 + this.pulseKick * 0.35;
 
     const torchRaise = this.hasFlashlight && this.flashlightOn ? 0.045 : 0;
     this.rightArm.position.set(
-      0.28 + bobX,
-      -0.26 + bobY + sprintDrop + torchRaise + reachY,
-      -0.34 + reachZ
+      0.25 + bobX,
+      -0.20 + bobY + sprintDrop + torchRaise + reachY,
+      -0.36 + reachZ
     );
 
     if (this.graftUnlocked) {

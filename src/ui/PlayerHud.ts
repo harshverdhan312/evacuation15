@@ -244,11 +244,14 @@ export class PlayerHud implements Disposable {
     this.compassEl = document.createElement('div');
     this.compassEl.className = 'hud-compass is-hidden';
     this.compassEl.setAttribute('aria-hidden', 'true');
+    const centerTick = document.createElement('span');
+    centerTick.className = 'hud-compass-tick';
     this.compassTrack = document.createElement('div');
     this.compassTrack.className = 'hud-compass-track';
     this.compassTrack.innerHTML =
       '<span data-deg="0">N</span><span data-deg="45" class="is-e15">NE · E-15</span><span data-deg="90">E</span><span data-deg="135">SE</span><span data-deg="180">S</span><span data-deg="225">SW</span><span data-deg="270">W</span><span data-deg="315">NW</span>';
     this.compassEl.appendChild(this.compassTrack);
+    this.compassEl.appendChild(centerTick);
 
     this.chapterCardEl = document.createElement('div');
     this.chapterCardEl.className = 'chapter-card is-hidden';
@@ -285,7 +288,6 @@ export class PlayerHud implements Disposable {
       }),
       bus.on('input:pointerLockChanged', ({ locked }) => {
         this.reticle.classList.toggle('is-visible', locked);
-        this.compassEl.classList.toggle('is-hidden', !locked || this.hasOpenModal);
         if (!locked) {
           this.promptEl.classList.add('is-hidden');
         }
@@ -478,8 +480,9 @@ export class PlayerHud implements Disposable {
     this.promptEl.classList.add('is-hidden');
   }
 
-  updateCompass(yawRad: number): void {
-    if (this.compassEl.classList.contains('is-hidden')) return;
+  updateCompass(yawRad: number, visible: boolean): void {
+    this.compassEl.classList.toggle('is-hidden', !visible);
+    if (!visible) return;
     // Map Three.js yaw (0 = -Z = North, -PI/2 = +X = East) to 0..360 heading.
     let headingDeg = ((-yawRad * 180) / Math.PI) % 360;
     if (headingDeg < 0) headingDeg += 360;
@@ -490,7 +493,7 @@ export class PlayerHud implements Disposable {
       if (Math.abs(diff) > 88) {
         el.style.opacity = '0';
       } else {
-        el.style.opacity = String(Math.max(0.25, 1 - Math.abs(diff) / 92));
+        el.style.opacity = String(Math.max(0.35, 1 - Math.abs(diff) / 96));
         el.style.left = `${50 + (diff / 90) * 48}%`;
       }
     });
