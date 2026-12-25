@@ -153,6 +153,32 @@ export class PhysicsWorld implements Disposable {
     return { colliderHandle: hit.collider.handle, toi: hit.timeOfImpact };
   }
 
+  /**
+   * Checks unobstructed line of sight against solid WORLD_STATIC geometry
+   * (pillars, walls, vehicles, barriers) for fair stealth detection.
+   */
+  hasLineOfSight(
+    from: { x: number; y: number; z: number },
+    to: { x: number; y: number; z: number }
+  ): boolean {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dz = to.z - from.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist <= 0.15) return true;
+    const ray = new RAPIER.Ray(from, {
+      x: dx / dist,
+      y: dy / dist,
+      z: dz / dist,
+    });
+    const filter = makeCollisionGroups(
+      CollisionLayer.WORLD_STATIC,
+      CollisionLayer.WORLD_STATIC
+    );
+    const hit = this.world.castRay(ray, dist - 0.12, true, undefined, filter);
+    return hit === null;
+  }
+
   removeBody(body: RAPIER.RigidBody): void {
     const count = body.numColliders();
     for (let i = 0; i < count; i++) {

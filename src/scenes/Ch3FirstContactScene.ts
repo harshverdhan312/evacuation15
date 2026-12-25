@@ -337,8 +337,19 @@ export class Ch3FirstContactScene implements Disposable {
       const effRange =
         u.detectRange * (pState.crouched ? 0.65 : 1.0) * (pState.flashlightOn ? 1.38 : 1.0);
 
-      // Simplified fair LOS check (respects cover distance & crouch stealth).
-      const canSee = dist < effRange && !(pState.crouched && dist > 6.5);
+      // True physical line-of-sight check: pillars, barriers, and cars block vision!
+      const losOrigin = {
+        x: u.group.position.x,
+        y: u.group.position.y,
+        z: u.group.position.z,
+      };
+      const losTarget = {
+        x: pVec.x,
+        y: pState.crouched ? 0.72 : 1.4,
+        z: pVec.z,
+      };
+      const inRange = dist < effRange && !(pState.crouched && dist > 7.5);
+      const canSee = inRange && this.physics.hasLineOfSight(losOrigin, losTarget);
       if (canSee) {
         const fillRate = (1.15 - dist / effRange) * (pState.crouched ? 0.65 : 1.25);
         u.detectLevel = Math.min(1, u.detectLevel + fillRate * fixedDt);

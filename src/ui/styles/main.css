@@ -1108,6 +1108,135 @@ body,
   color: #fff;
 }
 
+.stabs-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.save-slots {
+  display: grid;
+  gap: 8px;
+}
+
+.save-slot-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+}
+
+.save-slot-row strong {
+  display: block;
+  font-size: 0.82rem;
+}
+
+.save-slot-row span {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.save-slot-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.save-slot-btns button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.save-io-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.save-import-lbl {
+  text-align: center;
+  display: block;
+}
+
+/* Whisper-thin Top Compass Bar */
+.hud-compass {
+  position: fixed;
+  left: 50%;
+  top: 16px;
+  width: min(360px, 68vw);
+  height: 24px;
+  transform: translateX(-50%);
+  overflow: hidden;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(90deg, transparent, rgba(10, 14, 20, 0.42), transparent);
+  pointer-events: none;
+  z-index: 12;
+}
+
+.hud-compass.is-hidden {
+  opacity: 0;
+}
+
+.hud-compass-track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.hud-compass-track span {
+  position: absolute;
+  top: 3px;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  color: rgba(232, 238, 242, 0.78);
+  white-space: nowrap;
+}
+
+.hud-compass-track span.is-e15 {
+  color: var(--accent-amber);
+  font-weight: 700;
+}
+
+/* Cinematic Chapter Title Transition Card */
+.chapter-card {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 9, 14, 0.9);
+  z-index: 80;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.55s ease;
+}
+
+.chapter-card.is-hidden {
+  opacity: 0;
+  display: none;
+}
+
+.chapter-card-inner {
+  text-align: center;
+  padding: 24px;
+}
+
+.chapter-card-inner h2 {
+  margin: 0 0 10px;
+  font-size: clamp(1.8rem, 4.2vw, 2.9rem);
+  letter-spacing: 0.24em;
+  font-weight: 800;
+}
+
+.chapter-card-sub {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+  letter-spacing: 0.06em;
+}
+
 /* Position Objective cleanly at top-left without dev banner in production */
 .hud-objective.is-prod {
   top: 24px;

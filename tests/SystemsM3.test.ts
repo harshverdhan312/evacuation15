@@ -4,7 +4,11 @@ import type { ItemDefinition, SaveSnapshot } from '@/core/Types';
 import { InventorySystem } from '@/gameplay/InventorySystem';
 import { NarrativeSystem } from '@/gameplay/NarrativeSystem';
 import { ObjectiveSystem } from '@/gameplay/ObjectiveSystem';
-import { SAVE_SCHEMA_VERSION, migrateSnapshot } from '@/persistence/SaveManager';
+import {
+  SAVE_SCHEMA_VERSION,
+  migrateSnapshot,
+  parseImportedSaveJson,
+} from '@/persistence/SaveManager';
 
 const CATALOG: Record<string, ItemDefinition> = {
   battery: {
@@ -154,5 +158,33 @@ describe('SaveManager migrateSnapshot', () => {
     expect(migrated).toEqual(raw);
     migrated.flags['m3.keycard_taken'] = false;
     expect(raw.flags['m3.keycard_taken']).toBe(true);
+  });
+
+  it('validates imported JSON saves safely and rejects malformed payloads', () => {
+    expect(parseImportedSaveJson('not json')).toBeNull();
+    expect(parseImportedSaveJson('{"cellId":"x"}')).toBeNull();
+
+    const valid = parseImportedSaveJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        cellId: 'cell_ch5_transformation',
+        player: {
+          position: [0, 0, 10],
+          yaw: 0,
+          pitch: 0,
+          crouched: false,
+          health: 100,
+          stamina: 100,
+          flashlightOn: false,
+          flashlightBattery: 100,
+        },
+        inventory: [],
+        keyring: ['apt_keys'],
+        flags: { 'ch4.graft_integrated': true },
+      })
+    );
+    expect(valid).not.toBeNull();
+    expect(valid?.cellId).toBe('cell_ch5_transformation');
+    expect(valid?.keyring).toEqual(['apt_keys']);
   });
 });

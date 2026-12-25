@@ -36,6 +36,9 @@ export class PlayerHud implements Disposable {
   private readonly phoneOverlay: HTMLElement;
   private readonly endOverlay: HTMLElement;
   private readonly endingChoiceOverlay: HTMLElement;
+  private readonly compassEl: HTMLElement;
+  private readonly compassTrack: HTMLElement;
+  private readonly chapterCardEl: HTMLElement;
   private readonly fadeCurtain: HTMLElement;
 
   private readonly bus: EventBus;
@@ -48,6 +51,7 @@ export class PlayerHud implements Disposable {
   private subtitleTimer: number | null = null;
   private toastTimer: number | null = null;
   private broadcastTimer: number | null = null;
+  private chapterCardTimer: number | null = null;
   private selectedItemId: string | null = null;
   private inventoryOpen = false;
   private noteOpen = false;
@@ -237,11 +241,25 @@ export class PlayerHud implements Disposable {
       }
     });
 
+    this.compassEl = document.createElement('div');
+    this.compassEl.className = 'hud-compass is-hidden';
+    this.compassEl.setAttribute('aria-hidden', 'true');
+    this.compassTrack = document.createElement('div');
+    this.compassTrack.className = 'hud-compass-track';
+    this.compassTrack.innerHTML =
+      '<span data-deg="0">N</span><span data-deg="45" class="is-e15">NE · E-15</span><span data-deg="90">E</span><span data-deg="135">SE</span><span data-deg="180">S</span><span data-deg="225">SW</span><span data-deg="270">W</span><span data-deg="315">NW</span>';
+    this.compassEl.appendChild(this.compassTrack);
+
+    this.chapterCardEl = document.createElement('div');
+    this.chapterCardEl.className = 'chapter-card is-hidden';
+
     this.fadeCurtain = document.createElement('div');
     this.fadeCurtain.className = 'fade-curtain';
     this.fadeCurtain.style.opacity = '0';
 
     container.appendChild(this.fadeCurtain);
+    container.appendChild(this.chapterCardEl);
+    container.appendChild(this.compassEl);
     container.appendChild(this.perceptionTint);
     container.appendChild(this.shieldRim);
     container.appendChild(this.reticle);
@@ -267,9 +285,25 @@ export class PlayerHud implements Disposable {
       }),
       bus.on('input:pointerLockChanged', ({ locked }) => {
         this.reticle.classList.toggle('is-visible', locked);
+        this.compassEl.classList.toggle('is-hidden', !locked || this.hasOpenModal);
         if (!locked) {
           this.promptEl.classList.add('is-hidden');
         }
+      }),
+      bus.on('chapter:card', ({ eyebrow, title, subtitle, durationSec }) => {
+        this.chapterCardEl.innerHTML = `
+          <div class="chapter-card-inner">
+            <p class="shell-eyebrow">${escapeHtml(eyebrow)}</p>
+            <h2>${escapeHtml(title)}</h2>
+            <p class="chapter-card-sub">${escapeHtml(subtitle)}</p>
+          </div>
+        `;
+        this.chapterCardEl.classList.remove('is-hidden');
+        if (this.chapterCardTimer !== null) window.clearTimeout(this.chapterCardTimer);
+        this.chapterCardTimer = window.setTimeout(() => {
+          this.chapterCardEl.classList.add('is-hidden');
+          this.chapterCardTimer = null;
+        }, (durationSec ?? 2.6) * 1000);
       }),
       bus.on('interaction:focusChanged', (state) => {
         if (!state || this.hasOpenModal) {
@@ -442,6 +476,24 @@ export class PlayerHud implements Disposable {
     this.lockOverlay.classList.add('is-hidden');
     this.reticle.classList.remove('is-visible');
     this.promptEl.classList.add('is-hidden');
+  }
+
+  updateCompass(yawRad: number): void {
+    if (this.compassEl.classList.contains('is-hidden')) return;
+    // Map Three.js yaw (0 = -Z = North, -PI/2 = +X = East) to 0..360 heading.
+    let headingDeg = ((-yawRad * 180) / Math.PI) % 360;
+    if (headingDeg < 0) headingDeg += 360;
+    const markers = this.compassTrack.querySelectorAll<HTMLElement>('[data-deg]');
+    markers.forEach((el) => {
+      const deg = Number(el.getAttribute('data-deg') ?? '0');
+      const diff = ((deg - headingDeg + 540) % 360) - 180;
+      if (Math.abs(diff) > 88) {
+        el.style.opacity = '0';
+      } else {
+        el.style.opacity = String(Math.max(0.25, 1 - Math.abs(diff) / 92));
+        el.style.left = `${50 + (diff / 90) * 48}%`;
+      }
+    });
   }
 
   get hasOpenModal(): boolean {
@@ -662,8 +714,11 @@ export class PlayerHud implements Disposable {
     if (this.subtitleTimer !== null) window.clearTimeout(this.subtitleTimer);
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     if (this.broadcastTimer !== null) window.clearTimeout(this.broadcastTimer);
+    if (this.chapterCardTimer !== null) window.clearTimeout(this.chapterCardTimer);
     for (const unsub of this.unsubs) unsub();
     this.fadeCurtain.remove();
+    this.chapterCardEl.remove();
+    this.compassEl.remove();
     this.perceptionTint.remove();
     this.shieldRim.remove();
     this.reticle.remove();

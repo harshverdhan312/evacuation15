@@ -25,6 +25,7 @@ import {
   AUTOSAVE_SLOT_ID,
   SAVE_SCHEMA_VERSION,
   SaveManager,
+  parseImportedSaveJson,
 } from '@/persistence/SaveManager';
 import { AlderwoodStreetScene } from '@/scenes/AlderwoodStreetScene';
 import { Apartment4BScene } from '@/scenes/Apartment4BScene';
@@ -123,6 +124,24 @@ export class GameCore implements Disposable {
   private readonly onGlobalKeyUpBound = (e: KeyboardEvent): void => {
     if (e.code === 'KeyV') this.abilities.setShield(false);
   };
+  private readonly onMouseDownBound = (e: MouseEvent): void => {
+    if (!this.input.isPointerLocked || !this.ch5Scene || !this.player) return;
+    if (e.button === 2) {
+      const dir = this.player.camera.getWorldDirection(new THREE.Vector3());
+      this.ch5Scene.tryGrabCore(this.player.camera.position, dir);
+    } else if (e.button === 0 && this.ch5Scene.isHoldingCore) {
+      const dir = this.player.camera.getWorldDirection(new THREE.Vector3());
+      this.ch5Scene.launchCore(dir);
+    }
+  };
+  private readonly onMouseUpBound = (e: MouseEvent): void => {
+    if (e.button === 2 && this.ch5Scene) {
+      this.ch5Scene.releaseCore();
+    }
+  };
+  private readonly onContextMenuBound = (e: MouseEvent): void => {
+    if (this.input.isPointerLocked) e.preventDefault();
+  };
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -153,6 +172,9 @@ export class GameCore implements Disposable {
 
     window.addEventListener('keydown', this.onGlobalKeyBound);
     window.addEventListener('keyup', this.onGlobalKeyUpBound);
+    window.addEventListener('mousedown', this.onMouseDownBound);
+    window.addEventListener('mouseup', this.onMouseUpBound);
+    canvas.addEventListener('contextmenu', this.onContextMenuBound);
 
     this.unsubs.push(
       this.bus.on('settings:qualityChanged', () => {
@@ -195,6 +217,9 @@ export class GameCore implements Disposable {
       this.bus.on('debug:jumpStreet', () => {
         this.audio.unlock();
         this.transitionToStreet();
+      }),
+      this.bus.on('save:slotAction', ({ action, slotId, json }) => {
+        void this.handleSaveSlotAction(action, slotId, json);
       }),
       this.bus.on('ability:stateChanged', (snap) => {
         this.player?.setViewmodelGraft(
@@ -522,6 +547,7 @@ export class GameCore implements Disposable {
     }
     this.menu.setHasSave(restored);
     this.menu.setUnlockedChapter(getUnlockedChapter());
+    this.menu.setSaveSummaries(await this.saves.listSlots());
 
     if (import.meta.env.DEV) {
       const { DebugTools } = await import('@/debug/DebugTools');
@@ -830,6 +856,11 @@ export class GameCore implements Disposable {
           this.objectives.evaluateFlags(this.narrative.getAllFlags());
           void this.saveCheckpoint('ch6_start');
           this.bus.emit('wakeup:fade', { opacity: 0.0 });
+          this.bus.emit('chapter:card', {
+            eyebrow: 'CHAPTER 6 · 04:30 PM',
+            title: 'THE TRUTH',
+            subtitle: 'Evacuation Zone E-15 was never built to save the city.',
+          });
           this.transitioning = false;
         },
       },
@@ -852,6 +883,11 @@ export class GameCore implements Disposable {
           this.objectives.evaluateFlags(this.narrative.getAllFlags());
           void this.saveCheckpoint('ch5_start');
           this.bus.emit('wakeup:fade', { opacity: 0.0 });
+          this.bus.emit('chapter:card', {
+            eyebrow: 'CHAPTER 5 · 02:00 PM',
+            title: 'THE TRANSFORMATION',
+            subtitle: 'Every surge paints a target across Port Halcyon.',
+          });
           this.transitioning = false;
         },
       },
@@ -874,6 +910,11 @@ export class GameCore implements Disposable {
           this.objectives.evaluateFlags(this.narrative.getAllFlags());
           void this.saveCheckpoint('ch4_start');
           this.bus.emit('wakeup:fade', { opacity: 0.0 });
+          this.bus.emit('chapter:card', {
+            eyebrow: 'CHAPTER 4 · 12:40 PM',
+            title: 'THE DISCOVERY',
+            subtitle: 'Something older sleeps beneath Metro Line 3.',
+          });
           this.transitioning = false;
         },
       },
@@ -896,6 +937,11 @@ export class GameCore implements Disposable {
           this.objectives.evaluateFlags(this.narrative.getAllFlags());
           void this.saveCheckpoint('ch3_start');
           this.bus.emit('wakeup:fade', { opacity: 0.0 });
+          this.bus.emit('chapter:card', {
+            eyebrow: 'CHAPTER 3 · 11:15 AM',
+            title: 'FIRST CONTACT',
+            subtitle: 'Stay low. They sweep everything that moves.',
+          });
           this.transitioning = false;
         },
       },
@@ -918,6 +964,11 @@ export class GameCore implements Disposable {
           this.objectives.evaluateFlags(this.narrative.getAllFlags());
           void this.saveCheckpoint('ch2_start');
           this.bus.emit('wakeup:fade', { opacity: 0.0 });
+          this.bus.emit('chapter:card', {
+            eyebrow: 'CHAPTER 2 · 10:25 AM',
+            title: 'THE EVACUATION',
+            subtitle: 'Order fractures along Alderwood Avenue.',
+          });
           this.transitioning = false;
         },
       },
@@ -945,6 +996,11 @@ export class GameCore implements Disposable {
           this.objectives.evaluateFlags(this.narrative.getAllFlags());
           void this.saveCheckpoint('street_entered');
           this.bus.emit('wakeup:fade', { opacity: 0.0 });
+          this.bus.emit('chapter:card', {
+            eyebrow: 'CHAPTER 1 · 10:14 AM',
+            title: 'ALDERWOOD AVENUE',
+            subtitle: 'Evacuate northeast toward Zone E-15.',
+          });
           this.transitioning = false;
         },
       },
@@ -972,6 +1028,11 @@ export class GameCore implements Disposable {
           this.objectives.evaluateFlags(this.narrative.getAllFlags());
           void this.saveCheckpoint('bldg_corridor_enter');
           this.bus.emit('wakeup:fade', { opacity: 0.0 });
+          this.bus.emit('chapter:card', {
+            eyebrow: 'CHAPTER 1 · 10:10 AM',
+            title: 'ALDERWOOD TERRACE',
+            subtitle: 'Take the stairs. Avoid the elevators.',
+          });
           this.transitioning = false;
         },
       },
@@ -1101,8 +1162,60 @@ export class GameCore implements Disposable {
     }
   }
 
-  private async loadCheckpoint(silentIfMissing = false): Promise<boolean> {
-    const snap = await this.saves.load(AUTOSAVE_SLOT_ID);
+  private async handleSaveSlotAction(
+    action: 'save' | 'load' | 'delete' | 'export' | 'import',
+    slotId: string,
+    json?: string
+  ): Promise<void> {
+    if (action === 'save') {
+      const snap = this.buildSnapshot(slotId);
+      if (!snap) return;
+      snap.slotId = slotId;
+      await this.saves.save(snap);
+      this.menu?.setSaveSummaries(await this.saves.listSlots());
+      this.bus.emit('save:toast', { text: `Saved to ${slotId.replace('_', ' ').toUpperCase()}` });
+    } else if (action === 'load') {
+      const ok = await this.loadCheckpoint(false, slotId);
+      if (ok) {
+        this.startedPlaying = true;
+        this.endCardActive = false;
+        this.menu?.hideAll();
+        this.input.requestPointerLock();
+      }
+    } else if (action === 'delete') {
+      await this.saves.delete(slotId).catch(() => undefined);
+      this.menu?.setSaveSummaries(await this.saves.listSlots());
+      this.bus.emit('save:toast', { text: `Deleted ${slotId.replace('_', ' ').toUpperCase()}` });
+    } else if (action === 'export') {
+      const snap = (await this.saves.load(slotId)) ?? this.buildSnapshot('export');
+      if (!snap) return;
+      const blob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `evacuation15-${snap.cellId}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      this.bus.emit('save:toast', { text: 'Save exported (.json)' });
+    } else if (action === 'import' && json) {
+      const parsed = parseImportedSaveJson(json);
+      if (!parsed) {
+        this.bus.emit('save:toast', { text: 'Invalid save file format' });
+        return;
+      }
+      parsed.slotId = slotId;
+      await this.saves.save(parsed);
+      this.menu?.setSaveSummaries(await this.saves.listSlots());
+      await this.loadCheckpoint(false, slotId);
+      this.startedPlaying = true;
+      this.endCardActive = false;
+      this.menu?.hideAll();
+      this.input.requestPointerLock();
+    }
+  }
+
+  private async loadCheckpoint(silentIfMissing = false, slotId = AUTOSAVE_SLOT_ID): Promise<boolean> {
+    const snap = await this.saves.load(slotId);
     if (!snap || !this.player || !this.interaction) {
       if (!silentIfMissing) {
         this.bus.emit('save:toast', { text: 'No saved checkpoint found' });
@@ -1214,7 +1327,12 @@ export class GameCore implements Disposable {
 
   private handleFixedUpdate(fixedDt: number): void {
     if (this.currentScene && this.player) {
-      this.currentScene.fixedUpdate(fixedDt, this.player.position);
+      if (this.currentScene === this.ch5Scene && this.ch5Scene) {
+        const dir = this.player.camera.getWorldDirection(new THREE.Vector3());
+        this.ch5Scene.fixedUpdate(fixedDt, this.player.position, this.player.camera.position, dir);
+      } else {
+        this.currentScene.fixedUpdate(fixedDt, this.player.position);
+      }
     }
     const active = this.input.isPointerLocked && !this.hud?.hasOpenModal;
     if (active) {
@@ -1250,6 +1368,9 @@ export class GameCore implements Disposable {
     if (this.player && this.interaction) {
       this.player.setViewmodelVisible(this.state !== 'MENU' && !this.endCardActive);
       this.interaction.update(dt, this.player.camera, active);
+      if (active) {
+        this.hud?.updateCompass(this.player.getLookAngles().yaw);
+      }
     }
     this.input.endFrame();
   }
@@ -1335,6 +1456,9 @@ export class GameCore implements Disposable {
   dispose(): void {
     window.removeEventListener('keydown', this.onGlobalKeyBound);
     window.removeEventListener('keyup', this.onGlobalKeyUpBound);
+    window.removeEventListener('mousedown', this.onMouseDownBound);
+    window.removeEventListener('mouseup', this.onMouseUpBound);
+    this.renderer.canvas.removeEventListener('contextmenu', this.onContextMenuBound);
     this.loop.stop();
     this.narrative.cancelAllSequences();
     this.interaction?.clear();

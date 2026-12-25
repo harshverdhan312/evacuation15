@@ -51,6 +51,8 @@ export interface GameEventMap {
   'prologue:complete': Record<string, never>;
   'prologue:replay': Record<string, never>;
   'camera:shake': { intensity: number; durationSec: number };
+  'chapter:card': { eyebrow: string; title: string; subtitle: string; durationSec?: number };
+  'save:slotAction': { action: 'save' | 'load' | 'delete' | 'export' | 'import'; slotId: string; json?: string };
   'menu:action': { action: 'play' | 'continue' | 'new_game' | 'resume' | 'restart' | 'main_menu' | 'clear_all_data' };
   'narrative:flagSet': { key: string; value: boolean | number | string };
   'narrative:subtitle': { speaker?: string; text: string; durationSec: number };

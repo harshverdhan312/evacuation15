@@ -1,8 +1,9 @@
 import type { EventBus } from '@/core/EventBus';
 import type { Settings } from '@/core/Settings';
 import type { Disposable, QualityPreset } from '@/core/Types';
+import { MANUAL_SLOT_IDS, type SaveSlotSummary } from '@/persistence/SaveManager';
 
-type SettingsTab = 'graphics' | 'audio' | 'controls';
+type SettingsTab = 'graphics' | 'audio' | 'controls' | 'saves';
 
 /**
  * Production UI shell for EVACUATION 15 Prologue (v0.1.0-prologue):
@@ -28,6 +29,7 @@ export class MenuShell implements Disposable {
   private hasSave = false;
   private unlockedChapter = 1;
   private confirmWipe = false;
+  private saveSummaries: SaveSlotSummary[] = [];
 
   constructor(container: HTMLElement, bus: EventBus, settings: Settings) {
     this.bus = bus;
@@ -161,6 +163,13 @@ export class MenuShell implements Disposable {
   setUnlockedChapter(chapterNum: number): void {
     this.unlockedChapter = Math.max(1, Math.min(6, chapterNum));
     this.renderMainMenu();
+  }
+
+  setSaveSummaries(summaries: SaveSlotSummary[]): void {
+    this.saveSummaries = summaries;
+    if (!this.settingsEl.classList.contains('is-hidden') && this.activeSettingsTab === 'saves') {
+      this.renderSettings();
+    }
   }
 
   showMainMenu(): void {
@@ -305,7 +314,7 @@ export class MenuShell implements Disposable {
           <span>Show Subtitles</span>
         </label>
       `;
-    } else {
+    } else if (this.activeSettingsTab === 'controls') {
       body = `
         <div class="srow">
           <label>Mouse Sensitivity <strong>${s.mouseSensitivity.toFixed(1)}×</strong></label>
@@ -324,6 +333,37 @@ export class MenuShell implements Disposable {
           <span>Toggle Sprint (uncheck for Hold)</span>
         </label>
       `;
+    } else {
+      const byId = new Map(this.saveSummaries.map((sm) => [sm.slotId, sm]));
+      const rows = MANUAL_SLOT_IDS.map((slotId, i) => {
+        const info = byId.get(slotId);
+        const meta = info
+          ? `${info.cellId.replace('cell_', '')} · ${Math.floor(info.playtimeSeconds / 60)}m ${info.playtimeSeconds % 60}s`
+          : 'Empty Slot';
+        return `
+          <div class="save-slot-row">
+            <div>
+              <strong>Slot ${i + 1}</strong>
+              <span>${meta}</span>
+            </div>
+            <div class="save-slot-btns">
+              <button type="button" class="pbtn" data-slot-act="save" data-slot="${slotId}">Save</button>
+              <button type="button" class="pbtn" data-slot-act="load" data-slot="${slotId}" ${info ? '' : 'disabled'}>Load</button>
+              <button type="button" class="pbtn" data-slot-act="delete" data-slot="${slotId}" ${info ? '' : 'disabled'}>Del</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      body = `
+        <div class="save-slots">${rows}</div>
+        <div class="save-io-row">
+          <button type="button" class="btn-menu" data-slot-act="export" data-slot="autosave_apt4b">Export Save (.json)</button>
+          <label class="btn-menu save-import-lbl">
+            Import Save (.json)
+            <input type="file" accept=".json,application/json" data-import-save="1" hidden />
+          </label>
+        </div>
+      `;
     }
 
     this.settingsEl.innerHTML = `
@@ -331,14 +371,15 @@ export class MenuShell implements Disposable {
         <div class="inv-header">
           <div>
             <p class="note-eyebrow">CONFIGURATION</p>
-            <h3>Settings</h3>
+            <h3>Settings &amp; Saves</h3>
           </div>
           <button type="button" class="btn-ghost" data-action="close-settings">Done</button>
         </div>
-        <div class="stabs">
+        <div class="stabs stabs-4">
           ${tabBtn('graphics', 'Graphics')}
           ${tabBtn('audio', 'Audio')}
           ${tabBtn('controls', 'Controls')}
+          ${tabBtn('saves', 'Saves')}
         </div>
         <div class="sbody">${body}</div>
         <div class="s-danger-zone">
@@ -377,6 +418,20 @@ export class MenuShell implements Disposable {
       this.confirmWipe = false;
       this.activeSettingsTab = tab;
       this.renderSettings();
+      return;
+    }
+    const slotAct = target.getAttribute('data-slot-act') as
+      | 'save'
+      | 'load'
+      | 'delete'
+      | 'export'
+      | null;
+    const slotId = target.getAttribute('data-slot');
+    if (slotAct && slotId) {
+      this.bus.emit('save:slotAction', { action: slotAct, slotId });
+      if (slotAct === 'load') {
+        this.settingsEl.classList.add('is-hidden');
+      }
       return;
     }
     const preset = target.getAttribute('data-preset') as QualityPreset | null;
@@ -418,6 +473,18 @@ export class MenuShell implements Disposable {
   private handleSettingsChange(e: Event): void {
     const input = e.target as HTMLInputElement | null;
     if (!input) return;
+    if (input.getAttribute('data-import-save') === '1' && input.files?.[0]) {
+      const file = input.files[0];
+      void file.text().then((json) => {
+        this.bus.emit('save:slotAction', {
+          action: 'import',
+          slotId: 'slot_1',
+          json,
+        });
+        this.settingsEl.classList.add('is-hidden');
+      });
+      return;
+    }
     const toggle = input.getAttribute('data-toggle');
     if (toggle === 'reducedMotion') this.settings.setReducedMotion(input.checked);
     else if (toggle === 'subtitles') this.settings.setSubtitles(input.checked);

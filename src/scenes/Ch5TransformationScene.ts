@@ -101,6 +101,8 @@ export class Ch5TransformationScene implements Disposable {
   private radioPlayed = false;
   private holdingCore = false;
   private coreSeated = false;
+  private coreVel = new THREE.Vector3();
+  private corePhysicsActive = false;
   private sealBroken = false;
   private hunterStunTimer = 0;
   private burstTimer = 0;
@@ -220,14 +222,7 @@ export class Ch5TransformationScene implements Disposable {
         enabledFn: () => this.holdingCore && !this.coreSeated,
         labelFn: () => 'Seat Power Core in Relay Socket',
         onUse: () => {
-          this.holdingCore = false;
-          this.coreSeated = true;
-          deps.abilities.setHolding(false);
-          this.powerCore.position.set(-4.0, 1.4, 10.5);
-          deps.audio.playDirectivePulse();
-          deps.narrative.setFlag('ch5.core_seated', true);
-          deps.narrative.showSubtitle(deps.t('sub.ch5_core'), 4.2, 'DAN');
-          deps.onAutoCheckpoint('ch5_core_seated');
+          this.seatCore();
         },
       })
     );
@@ -339,7 +334,69 @@ export class Ch5TransformationScene implements Disposable {
     }
   }
 
-  fixedUpdate(fixedDt: number, playerPos: [number, number, number]): void {
+  /**
+   * True Telekinesis right-click magnetic grab along camera look ray (12 m range).
+   */
+  tryGrabCore(cameraPos: THREE.Vector3, lookDir: THREE.Vector3): boolean {
+    if (this.coreSeated || this.holdingCore) return false;
+    const toCore = this.powerCore.position.clone().sub(cameraPos);
+    const dist = toCore.length();
+    if (dist > 12.5) return false;
+    const align = toCore.normalize().dot(lookDir);
+    if (align < 0.78 && dist > 3.2) return false;
+    if (!this.deps.abilities.trySpend(10)) return false;
+    this.holdingCore = true;
+    this.corePhysicsActive = false;
+    this.coreVel.set(0, 0, 0);
+    this.deps.abilities.setHolding(true);
+    this.deps.audio.playSfx('pickup');
+    return true;
+  }
+
+  releaseCore(): void {
+    if (!this.holdingCore) return;
+    this.holdingCore = false;
+    this.corePhysicsActive = true;
+    this.deps.abilities.setHolding(false);
+  }
+
+  launchCore(lookDir: THREE.Vector3): boolean {
+    if (!this.holdingCore || this.coreSeated) return false;
+    if (!this.deps.abilities.trySpend(12)) return false;
+    this.holdingCore = false;
+    this.corePhysicsActive = true;
+    this.coreVel.copy(lookDir).normalize().multiplyScalar(16.0);
+    this.coreVel.y += 2.2;
+    this.deps.abilities.setHolding(false);
+    this.deps.audio.playDirectivePulse();
+    this.deps.bus.emit('camera:shake', { intensity: 0.06, durationSec: 0.2 });
+    return true;
+  }
+
+  get isHoldingCore(): boolean {
+    return this.holdingCore;
+  }
+
+  private seatCore(): void {
+    if (this.coreSeated) return;
+    this.holdingCore = false;
+    this.corePhysicsActive = false;
+    this.coreSeated = true;
+    this.coreVel.set(0, 0, 0);
+    this.deps.abilities.setHolding(false);
+    this.powerCore.position.set(-4.0, 1.4, 10.5);
+    this.deps.audio.playDirectivePulse();
+    this.deps.narrative.setFlag('ch5.core_seated', true);
+    this.deps.narrative.showSubtitle(this.deps.t('sub.ch5_core'), 4.2, 'DAN');
+    this.deps.onAutoCheckpoint('ch5_core_seated');
+  }
+
+  fixedUpdate(
+    fixedDt: number,
+    playerPos: [number, number, number],
+    cameraPos?: THREE.Vector3,
+    lookDir?: THREE.Vector3
+  ): void {
     this.elapsed += fixedDt;
 
     if (!this.introPlayed) {
@@ -350,12 +407,35 @@ export class Ch5TransformationScene implements Disposable {
     // Alien Perception amplifies live conduit & shard visibility!
     this.conduitMat.opacity = this.deps.abilities.isPerceptionActive ? 0.95 : 0.22;
 
-    // Telekinesis levitating Power Core softly ahead of player.
+    // Telekinesis levitating Power Core smoothly along player's aim vector!
     if (this.holdingCore) {
-      this.powerCore.position.lerp(
-        new THREE.Vector3(playerPos[0], playerPos[1] + 1.35, playerPos[2] - 2.0),
-        Math.min(1, fixedDt * 8)
-      );
+      const targetPos =
+        cameraPos && lookDir
+          ? new THREE.Vector3(
+              cameraPos.x + lookDir.x * 2.8,
+              Math.max(0.55, cameraPos.y + lookDir.y * 2.8),
+              cameraPos.z + lookDir.z * 2.8
+            )
+          : new THREE.Vector3(playerPos[0], playerPos[1] + 1.35, playerPos[2] - 2.2);
+      this.powerCore.position.lerp(targetPos, Math.min(1, fixedDt * 12));
+      if (this.powerCore.position.distanceTo(new THREE.Vector3(-4.0, 1.25, 10.5)) < 1.85) {
+        this.seatCore();
+      }
+    } else if (this.corePhysicsActive && !this.coreSeated) {
+      this.coreVel.y -= 18.0 * fixedDt;
+      this.powerCore.position.addScaledVector(this.coreVel, fixedDt);
+      // Bounce softly on floor & arena walls.
+      if (this.powerCore.position.y < 0.44) {
+        this.powerCore.position.y = 0.44;
+        this.coreVel.y = -this.coreVel.y * 0.45;
+        this.coreVel.x *= 0.78;
+        this.coreVel.z *= 0.78;
+      }
+      this.powerCore.position.x = Math.max(-14.8, Math.min(14.8, this.powerCore.position.x));
+      this.powerCore.position.z = Math.max(-36, Math.min(28, this.powerCore.position.z));
+      if (this.powerCore.position.distanceTo(new THREE.Vector3(-4.0, 1.25, 10.5)) < 2.2) {
+        this.seatCore();
+      }
     }
 
     // Coded Elena Vance radio intercept mid-yard!
