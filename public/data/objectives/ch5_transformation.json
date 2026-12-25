@@ -1,0 +1,19 @@
+[
+  {
+    "id": "ch5_core",
+    "titleKey": "obj.ch5_core.title",
+    "completionFlag": "ch5.core_seated"
+  },
+  {
+    "id": "ch5_seal",
+    "titleKey": "obj.ch5_seal.title",
+    "prerequisiteFlag": "ch5.core_seated",
+    "completionFlag": "ch5.seal_broken"
+  },
+  {
+    "id": "ch5_exit",
+    "titleKey": "obj.ch5_exit.title",
+    "prerequisiteFlag": "ch5.seal_broken",
+    "completionFlag": "ch5.exited_to_ch6"
+  }
+]

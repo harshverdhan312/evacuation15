@@ -91,6 +91,16 @@
   "sub.ch4_vael_2": "Take the Node. Keep it from the Directive. Seal what sleeps under the ridge…",
   "sub.ch4_graft": "My arm—it's burning! Wait… I can sense them breaching the bulkhead through solid steel!",
 
+  "ch5.title": "CHAPTER 5 — THE TRANSFORMATION",
+  "obj.ch5_core.title": "Seat the Power Core in the socket [E / RMB] · [Q] Alien Perception",
+  "obj.ch5_seal.title": "Shatter the Directive barrier ahead with Energy Pulse [R]",
+  "obj.ch5_exit.title": "Cross the catwalk with Shield [V] to reach Zone E-15",
+  "sub.ch5_intro": "2:00 PM. Ash twilight over the railyard. Press Q for Perception, R for Pulse, V for Shield — every surge paints a target on me.",
+  "sub.ch5_radio": "INTERCEPT: Directorate 9 confirms ASSET-ZERO harmonic signature near Substation 4. Vault 15 inner ring armed.",
+  "sub.ch5_core": "Power core seated! Barrier seal is straight ahead — hit it with Energy Pulse [R].",
+  "sub.ch5_seal": "Barrier shattered! Cross carefully — hold [V] Energy Shield if the Hunter turret fires!",
+  "sub.ch5_shard": "Found a Remnant Resonance Shard — Graft efficiency increased!",
+
   "obj.apt_balcony.title": "Investigate the sirens — go to the balcony",
   "obj.apt_laptop.title": "Check the emergency broadcast on your laptop",
   "obj.apt_supplies.title": "Grab your phone, keys, flashlight, and 1 supply",
