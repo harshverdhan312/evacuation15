@@ -1090,9 +1090,14 @@ body,
   font-size: 0.68rem;
   cursor: pointer;
 }
-.chapter-strip button:hover {
+.chapter-strip button:hover:not(:disabled) {
   border-color: var(--accent-cyan);
   color: var(--text-primary);
+}
+.chapter-strip button.is-locked,
+.chapter-strip button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 .ending-choices {

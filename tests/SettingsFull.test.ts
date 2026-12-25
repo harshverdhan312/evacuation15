@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EventBus } from '@/core/EventBus';
-import { Settings } from '@/core/Settings';
+import { Settings, getUnlockedChapter, unlockChapter } from '@/core/Settings';
 
 describe('Settings full controls & audio', () => {
   it('clamps volume channels, sensitivity, FOV, and emits settings:updated', () => {
@@ -29,5 +29,25 @@ describe('Settings full controls & audio', () => {
     expect(settings.current.toggleCrouch).toBe(false);
     expect(settings.current.reducedMotion).toBe(true);
     expect(updated).toHaveBeenCalled();
+  });
+
+  it('defaults unlocked chapter to 1 and clamps chapter unlocks to 1..6', () => {
+    const store = new Map<string, string>();
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+      },
+    };
+    try {
+      expect(getUnlockedChapter()).toBe(1);
+      expect(unlockChapter(99)).toBe(6);
+      expect(unlockChapter(0)).toBe(6); // Never downgrades earned progress
+    } finally {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
   });
 });

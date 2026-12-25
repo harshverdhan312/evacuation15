@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { EventBus } from './EventBus';
 import { GameLoop } from './GameLoop';
-import { Settings } from './Settings';
+import { Settings, getUnlockedChapter, unlockChapter } from './Settings';
 import type {
   AppState,
   CapabilityReport,
@@ -246,6 +246,25 @@ export class GameCore implements Disposable {
         }
       }),
       this.bus.on('chapter:jump', ({ chapterId }) => {
+        const requested =
+          chapterId === 'ch2'
+            ? 2
+            : chapterId === 'ch3'
+              ? 3
+              : chapterId === 'ch4'
+                ? 4
+                : chapterId === 'ch5'
+                  ? 5
+                  : chapterId === 'ch6'
+                    ? 6
+                    : 1;
+        // Enforce sequential story progression: never allow skipping locked chapters.
+        if (requested > getUnlockedChapter()) {
+          this.bus.emit('save:toast', {
+            text: `Complete Chapter ${requested - 1} first`,
+          });
+          return;
+        }
         this.audio.unlock();
         this.endCardActive = false;
         this.startedPlaying = true;
@@ -281,6 +300,8 @@ export class GameCore implements Disposable {
         ]);
       }),
       this.bus.on('prologue:complete', () => {
+        const next = unlockChapter(2);
+        this.menu?.setUnlockedChapter(next);
         this.endCardActive = true;
         this.input.exitPointerLock();
         this.setState('PAUSED');
@@ -485,6 +506,7 @@ export class GameCore implements Disposable {
       this.objectives.evaluateFlags(this.narrative.getAllFlags());
     }
     this.menu.setHasSave(restored);
+    this.menu.setUnlockedChapter(getUnlockedChapter());
 
     if (import.meta.env.DEV) {
       const { DebugTools } = await import('@/debug/DebugTools');
@@ -779,6 +801,7 @@ export class GameCore implements Disposable {
 
   private transitionToCh6(): void {
     if (this.transitioning || this.activeCellId === 'cell_ch6_truth') return;
+    this.menu?.setUnlockedChapter(unlockChapter(6));
     this.transitioning = true;
     this.bus.emit('wakeup:fade', { opacity: 1.0 });
     this.narrative.playSequence([
@@ -800,6 +823,7 @@ export class GameCore implements Disposable {
 
   private transitionToCh5(): void {
     if (this.transitioning || this.activeCellId === 'cell_ch5_transformation') return;
+    this.menu?.setUnlockedChapter(unlockChapter(5));
     this.transitioning = true;
     this.bus.emit('wakeup:fade', { opacity: 1.0 });
     this.narrative.playSequence([
@@ -821,6 +845,7 @@ export class GameCore implements Disposable {
 
   private transitionToCh4(): void {
     if (this.transitioning || this.activeCellId === 'cell_ch4_discovery') return;
+    this.menu?.setUnlockedChapter(unlockChapter(4));
     this.transitioning = true;
     this.bus.emit('wakeup:fade', { opacity: 1.0 });
     this.narrative.playSequence([
@@ -842,6 +867,7 @@ export class GameCore implements Disposable {
 
   private transitionToCh3(): void {
     if (this.transitioning || this.activeCellId === 'cell_ch3_first_contact') return;
+    this.menu?.setUnlockedChapter(unlockChapter(3));
     this.transitioning = true;
     this.bus.emit('wakeup:fade', { opacity: 1.0 });
     this.narrative.playSequence([
@@ -863,6 +889,7 @@ export class GameCore implements Disposable {
 
   private transitionToCh2(): void {
     if (this.transitioning || this.activeCellId === 'cell_ch2_evacuation') return;
+    this.menu?.setUnlockedChapter(unlockChapter(2));
     this.transitioning = true;
     this.bus.emit('wakeup:fade', { opacity: 1.0 });
     this.narrative.playSequence([

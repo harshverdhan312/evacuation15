@@ -45,6 +45,30 @@ export const QUALITY_PRESETS: Record<QualityPreset, QualityPresetConfig> = {
 };
 
 const BOOT_STORAGE_KEY = 'evac15.boot_settings.v1';
+const UNLOCK_STORAGE_KEY = 'evac15.unlocked_chapter.v1';
+
+export function getUnlockedChapter(): number {
+  try {
+    const raw = window.localStorage.getItem(UNLOCK_STORAGE_KEY);
+    const num = raw ? parseInt(raw, 10) : 1;
+    if (!Number.isFinite(num)) return 1;
+    return Math.max(1, Math.min(6, num));
+  } catch {
+    return 1;
+  }
+}
+
+export function unlockChapter(chapterNum: number): number {
+  const target = Math.max(1, Math.min(6, Math.floor(chapterNum)));
+  const current = getUnlockedChapter();
+  const next = Math.max(current, target);
+  try {
+    window.localStorage.setItem(UNLOCK_STORAGE_KEY, String(next));
+  } catch {
+    // Ignore storage errors in restricted browsing modes.
+  }
+  return next;
+}
 
 export function createDefaultSettings(
   recommendedPreset: QualityPreset = 'medium'

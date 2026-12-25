@@ -26,6 +26,7 @@ export class MenuShell implements Disposable {
   private activeSettingsTab: SettingsTab = 'graphics';
   private returnTo: 'main' | 'pause' = 'main';
   private hasSave = false;
+  private unlockedChapter = 1;
 
   constructor(container: HTMLElement, bus: EventBus, settings: Settings) {
     this.bus = bus;
@@ -51,9 +52,12 @@ export class MenuShell implements Disposable {
     this.mainMenuEl.className = 'shell-main is-hidden';
     this.mainMenuEl.addEventListener('click', (e) => {
       const target = e.target as HTMLElement | null;
-      const ch = target?.getAttribute('data-chapter');
-      if (ch) {
-        this.bus.emit('chapter:jump', { chapterId: ch });
+      const btn = target?.closest<HTMLButtonElement>('[data-chapter]');
+      if (btn && !btn.disabled) {
+        const ch = btn.getAttribute('data-chapter');
+        if (ch) {
+          this.bus.emit('chapter:jump', { chapterId: ch });
+        }
         return;
       }
       const action = target?.getAttribute('data-action');
@@ -153,6 +157,11 @@ export class MenuShell implements Disposable {
     this.renderMainMenu();
   }
 
+  setUnlockedChapter(chapterNum: number): void {
+    this.unlockedChapter = Math.max(1, Math.min(6, chapterNum));
+    this.renderMainMenu();
+  }
+
   showMainMenu(): void {
     this.activeMode = 'main';
     this.loadingEl.classList.add('is-hidden');
@@ -198,6 +207,26 @@ export class MenuShell implements Disposable {
          <button type="button" class="btn-menu" data-action="new_game">New Game</button>`
       : `<button type="button" class="btn-amber btn-hero" data-action="play">Play Prologue</button>`;
 
+    const chapterButtons =
+      this.unlockedChapter <= 1
+        ? ''
+        : `<div class="chapter-strip" aria-label="Unlocked Chapters">
+            ${([
+              [2, 'ch2', 'Ch 2 · Evac'],
+              [3, 'ch3', 'Ch 3 · Contact'],
+              [4, 'ch4', 'Ch 4 · Vael'],
+              [5, 'ch5', 'Ch 5 · Powers'],
+              [6, 'ch6', 'Ch 6 · Vault 15'],
+            ] as Array<[number, string, string]>)
+              .map(([num, id, label]) => {
+                const locked = num > this.unlockedChapter;
+                return `<button type="button" data-chapter="${id}" ${
+                  locked ? 'disabled class="is-locked" title="Complete previous chapter to unlock"' : ''
+                }>${locked ? '🔒 ' : ''}${label}</button>`;
+              })
+              .join('')}
+          </div>`;
+
     this.mainMenuEl.innerHTML = `
       <div class="main-menu-panel">
         <p class="shell-eyebrow">PORT HALCYON · COMPLETE EPISODE 1</p>
@@ -208,14 +237,8 @@ export class MenuShell implements Disposable {
           <button type="button" class="btn-menu" data-action="settings">Settings</button>
           <button type="button" class="btn-menu" data-action="credits">Credits</button>
         </div>
-        <div class="chapter-strip" aria-label="Chapter Select">
-          <button type="button" data-chapter="ch2">Ch 2 · Evac</button>
-          <button type="button" data-chapter="ch3">Ch 3 · Contact</button>
-          <button type="button" data-chapter="ch4">Ch 4 · Vael</button>
-          <button type="button" data-chapter="ch5">Ch 5 · Powers</button>
-          <button type="button" data-chapter="ch6">Ch 6 · Vault 15</button>
-        </div>
-        <p class="main-foot">v1.0.0-episode1 · Keyboard &amp; Mouse · Headphones Recommended</p>
+        ${chapterButtons}
+        <p class="main-foot">v1.0.0-episode1 · Play Chapter by Chapter · Headphones Recommended</p>
       </div>
     `;
   }
