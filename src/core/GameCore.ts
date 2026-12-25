@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { EventBus } from './EventBus';
 import { GameLoop } from './GameLoop';
 import { Settings } from './Settings';
@@ -28,6 +29,7 @@ import { AlderwoodStreetScene } from '@/scenes/AlderwoodStreetScene';
 import { Apartment4BScene } from '@/scenes/Apartment4BScene';
 import { BuildingInteriorScene } from '@/scenes/BuildingInteriorScene';
 import { Ch2EvacuationScene } from '@/scenes/Ch2EvacuationScene';
+import { Ch3FirstContactScene } from '@/scenes/Ch3FirstContactScene';
 import type { ErrorOverlay } from '@/ui/ErrorOverlay';
 import { MenuShell } from '@/ui/MenuShell';
 import { PlayerHud } from '@/ui/PlayerHud';
@@ -45,7 +47,8 @@ type ActiveScene =
   | Apartment4BScene
   | BuildingInteriorScene
   | AlderwoodStreetScene
-  | Ch2EvacuationScene;
+  | Ch2EvacuationScene
+  | Ch3FirstContactScene;
 
 interface I18nTable {
   [key: string]: string;
@@ -76,6 +79,7 @@ export class GameCore implements Disposable {
   private bldgScene: BuildingInteriorScene | null = null;
   private streetScene: AlderwoodStreetScene | null = null;
   private ch2Scene: Ch2EvacuationScene | null = null;
+  private ch3Scene: Ch3FirstContactScene | null = null;
   private player: PlayerController | null = null;
   private hud: PlayerHud | null = null;
   private menu: MenuShell | null = null;
@@ -83,10 +87,12 @@ export class GameCore implements Disposable {
   private startedPlaying = false;
   private endCardActive = false;
   private menuCamTime = 0;
+  private playerHealth = 100;
   private aptObjectives: ObjectiveDefinition[] = [];
   private bldgObjectives: ObjectiveDefinition[] = [];
   private streetObjectives: ObjectiveDefinition[] = [];
   private ch2Objectives: ObjectiveDefinition[] = [];
+  private ch3Objectives: ObjectiveDefinition[] = [];
 
   private readonly errorOverlay: ErrorOverlay;
   private readonly uiRoot: HTMLElement;
@@ -217,10 +223,9 @@ export class GameCore implements Disposable {
         this.startedPlaying = true;
         this.hud?.closeModals();
         this.menu?.hideAll();
-        if (chapterId === 'ch2') {
-          this.ensureStarterGear();
-          this.transitionToCh2();
-        }
+        this.ensureStarterGear();
+        if (chapterId === 'ch2') this.transitionToCh2();
+        else if (chapterId === 'ch3') this.transitionToCh3();
         this.input.requestPointerLock();
       }),
       this.bus.on('prologue:complete', () => {
@@ -318,7 +323,8 @@ export class GameCore implements Disposable {
     if (this.activeCellId === 'cell_apt_4b') return this.aptScene;
     if (this.activeCellId === 'cell_bldg_interior') return this.bldgScene;
     if (this.activeCellId === 'cell_alderwood_street') return this.streetScene;
-    return this.ch2Scene;
+    if (this.activeCellId === 'cell_ch2_evacuation') return this.ch2Scene;
+    return this.ch3Scene;
   }
 
   get appState(): AppState {
@@ -330,7 +336,7 @@ export class GameCore implements Disposable {
     this.menu = new MenuShell(this.uiRoot, this.bus, this.settings);
     this.menu.setLoadingProgress(0.18, 'Loading localization & schemas…');
 
-    const [i18nData, itemCatalog, aptDefs, bldgDefs, streetDefs, ch2Defs] = await Promise.all([
+    const [i18nData, itemCatalog, aptDefs, bldgDefs, streetDefs, ch2Defs, ch3Defs] = await Promise.all([
       this.assets.loadJson<I18nTable>('/data/i18n/en.json').catch(() => ({})),
       this.assets
         .loadJson<Record<string, ItemDefinition>>('/data/items/items.json')
@@ -347,6 +353,9 @@ export class GameCore implements Disposable {
       this.assets
         .loadJson<ObjectiveDefinition[]>('/data/objectives/ch2_evacuation.json')
         .catch(() => []),
+      this.assets
+        .loadJson<ObjectiveDefinition[]>('/data/objectives/ch3_first_contact.json')
+        .catch(() => []),
       PhysicsWorld.ensureInitialized(),
     ]);
     this.menu.setLoadingProgress(0.55, 'Building Port Halcyon…');
@@ -356,6 +365,7 @@ export class GameCore implements Disposable {
     this.bldgObjectives = bldgDefs;
     this.streetObjectives = streetDefs;
     this.ch2Objectives = ch2Defs;
+    this.ch3Objectives = ch3Defs;
     this.inventory.loadCatalog(itemCatalog);
     this.objectives.setTranslator((k) => this.t(k, k));
     this.objectives.loadDefinitions(this.aptObjectives);
@@ -436,6 +446,8 @@ export class GameCore implements Disposable {
     this.streetScene = null;
     this.ch2Scene?.dispose();
     this.ch2Scene = null;
+    this.ch3Scene?.dispose();
+    this.ch3Scene = null;
   }
 
   private mountApartmentCell(): void {
@@ -538,17 +550,83 @@ export class GameCore implements Disposable {
         void this.saveCheckpoint(id);
       },
       onComplete: () => {
-        this.narrative.showSubtitle(
-          'Chapter 2 complete — proceeding to Chapter 3: First Contact!',
-          4.0,
-          'SYSTEM'
-        );
+        this.transitionToCh3();
       },
     });
     this.audio.setSirensKilled(false);
     this.audio.setSirenWarble(false);
     this.audio.setExteriorOpenness(0.85);
     this.audio.setTension(0.58);
+  }
+
+  private applyPlayerDamage(amount: number): void {
+    this.playerHealth = Math.max(0, this.playerHealth - amount);
+    this.bus.emit('player:healthChanged', { health: this.playerHealth, damaged: true });
+    this.narrative.showSubtitle(this.t('sub.ch3_hit', 'Hit! Press [H] to heal.'), 2.8, 'DAN');
+    if (this.playerHealth <= 0) {
+      this.playerHealth = 100;
+      this.bus.emit('player:healthChanged', { health: 100, damaged: false });
+      this.narrative.showSubtitle('Respawned at chapter checkpoint.', 2.6, 'SYSTEM');
+      if (this.ch3Scene && this.player) {
+        this.player.setTransform(this.ch3Scene.spawnPos, this.ch3Scene.spawnYaw, 0, false);
+      }
+    }
+  }
+
+  private mountCh3Cell(): void {
+    if (!this.physics || !this.interaction) return;
+    this.interaction.clear();
+    this.disposeAllScenes();
+    this.activeCellId = 'cell_ch3_first_contact';
+    this.objectives.loadDefinitions(this.ch3Objectives);
+    this.playerHealth = 100;
+    this.bus.emit('player:healthChanged', { health: 100, damaged: false });
+    this.ch3Scene = new Ch3FirstContactScene({
+      assets: this.assets,
+      physics: this.physics,
+      interaction: this.interaction,
+      inventory: this.inventory,
+      narrative: this.narrative,
+      audio: this.audio,
+      bus: this.bus,
+      initialPreset: this.settings.presetConfig,
+      t: (k) => this.t(k, k),
+      onAutoCheckpoint: (id) => {
+        void this.saveCheckpoint(id);
+      },
+      onPlayerDamage: (amt) => this.applyPlayerDamage(amt),
+      getPlayerState: () => ({
+        crouched: this.player?.isCrouched ?? false,
+        flashlightOn: this.player?.isFlashlightOn ?? false,
+      }),
+      onComplete: () => {
+        this.narrative.showSubtitle('Entering Metro Line 3 — Chapter 4 next!', 3.2, 'SYSTEM');
+      },
+    });
+    this.audio.setSirensKilled(false);
+    this.audio.setExteriorOpenness(0.3);
+    this.audio.setTension(0.82);
+  }
+
+  private transitionToCh3(): void {
+    if (this.transitioning || this.activeCellId === 'cell_ch3_first_contact') return;
+    this.transitioning = true;
+    this.bus.emit('wakeup:fade', { opacity: 1.0 });
+    this.narrative.playSequence([
+      {
+        waitSec: 0.4,
+        run: () => {
+          this.mountCh3Cell();
+          if (this.ch3Scene && this.player) {
+            this.player.setTransform(this.ch3Scene.spawnPos, this.ch3Scene.spawnYaw, 0, false);
+          }
+          this.objectives.evaluateFlags(this.narrative.getAllFlags());
+          void this.saveCheckpoint('ch3_start');
+          this.bus.emit('wakeup:fade', { opacity: 0.0 });
+          this.transitioning = false;
+        },
+      },
+    ]);
   }
 
   private transitionToCh2(): void {
@@ -654,6 +732,29 @@ export class GameCore implements Disposable {
       this.bus.emit('audio:toggleMute', {});
       return;
     }
+    if (e.code === 'KeyG' && this.ch3Scene && this.player) {
+      const dir = this.player.camera.getWorldDirection(new THREE.Vector3());
+      this.ch3Scene.throwDistraction(this.player.position, dir);
+      return;
+    }
+    if (e.code === 'KeyH') {
+      if (this.playerHealth < 100) {
+        if (this.inventory.hasItem('trauma_kit')) {
+          this.inventory.removeItem('trauma_kit', 1);
+          this.playerHealth = Math.min(100, this.playerHealth + 80);
+          this.bus.emit('player:healthChanged', { health: this.playerHealth, damaged: false });
+          this.bus.emit('save:toast', { text: 'Used Trauma Medkit (+80 HP)' });
+          this.audio.playSfx('pickup');
+        } else if (this.inventory.hasItem('gauze')) {
+          this.inventory.removeItem('gauze', 1);
+          this.playerHealth = Math.min(100, this.playerHealth + 35);
+          this.bus.emit('player:healthChanged', { health: this.playerHealth, damaged: false });
+          this.bus.emit('save:toast', { text: 'Used Sterile Gauze (+35 HP)' });
+          this.audio.playSfx('pickup');
+        }
+      }
+      return;
+    }
     if (e.code === 'F5') {
       e.preventDefault();
       void this.saveCheckpoint('manual_f5');
@@ -715,7 +816,9 @@ export class GameCore implements Disposable {
       return false;
     }
 
-    if (snap.cellId === 'cell_ch2_evacuation' && this.activeCellId !== 'cell_ch2_evacuation') {
+    if (snap.cellId === 'cell_ch3_first_contact' && this.activeCellId !== 'cell_ch3_first_contact') {
+      this.mountCh3Cell();
+    } else if (snap.cellId === 'cell_ch2_evacuation' && this.activeCellId !== 'cell_ch2_evacuation') {
       this.mountCh2Cell();
     } else if (snap.cellId === 'cell_alderwood_street' && this.activeCellId !== 'cell_alderwood_street') {
       this.mountStreetCell();

@@ -66,6 +66,17 @@
   "sub.ch2_marcus": "Name's Marcus, transit maintenance. Overpass just went dark—three more craft are sweeping downtown. Take my yard pass and cut through the parking deck.",
   "sub.ch2_sighting": "Look up past the towers… there aren't just one of them. There are three.",
 
+  "ch3.title": "CHAPTER 3 — FIRST CONTACT",
+  "obj.ch3_deck.title": "Sneak past the Observer Drone [C] Crouch · [F] Torch Off · [G] Distract",
+  "obj.ch3_keycard.title": "Retrieve the Metro Service Keycard from the guard booth",
+  "obj.ch3_hatch.title": "Distract the Stalker & seal yourself inside the Metro Hatch",
+  "sub.ch3_pod": "11:15 AM. Something just slammed into the avenue behind me. Stay low—crouch and kill your flashlight.",
+  "sub.ch3_drone": "It's scanning the pillars. Press G to toss a distraction, or slip past crouched.",
+  "sub.ch3_marcus": "Dan! Over here—I'll pull their attention off the loading dock! Get underground—Metro Line 3!",
+  "sub.ch3_spotted": "It saw me—move!",
+  "sub.ch3_hit": "That thing hits hard! Press [H] to heal if you have gauze or a medkit.",
+  "sub.ch3_hatch": "Hatch sealed. Down into Metro Line 3…",
+
   "obj.apt_balcony.title": "Investigate the sirens — go to the balcony",
   "obj.apt_laptop.title": "Check the emergency broadcast on your laptop",
   "obj.apt_supplies.title": "Grab your phone, keys, flashlight, and 1 supply",

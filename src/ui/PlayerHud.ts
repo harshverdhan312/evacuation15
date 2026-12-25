@@ -17,6 +17,13 @@ export class PlayerHud implements Disposable {
   private readonly promptEl: HTMLElement;
   private readonly staminaWrap: HTMLElement;
   private readonly staminaFill: HTMLElement;
+  private readonly healthWrap: HTMLElement;
+  private readonly healthFill: HTMLElement;
+  private readonly detectWrap: HTMLElement;
+  private readonly detectFill: HTMLElement;
+  private readonly graftWrap: HTMLElement;
+  private readonly graftFill: HTMLElement;
+  private readonly graftLabel: HTMLElement;
   private readonly objBox: HTMLElement;
   private readonly subtitleEl: HTMLElement;
   private readonly toastEl: HTMLElement;
@@ -73,6 +80,27 @@ export class PlayerHud implements Disposable {
     this.staminaFill = document.createElement('div');
     this.staminaFill.className = 'hud-stamina-fill';
     this.staminaWrap.appendChild(this.staminaFill);
+
+    this.healthWrap = document.createElement('div');
+    this.healthWrap.className = 'hud-health is-hidden';
+    this.healthFill = document.createElement('div');
+    this.healthFill.className = 'hud-health-fill';
+    this.healthWrap.appendChild(this.healthFill);
+
+    this.detectWrap = document.createElement('div');
+    this.detectWrap.className = 'hud-detect is-hidden';
+    this.detectFill = document.createElement('div');
+    this.detectFill.className = 'hud-detect-fill';
+    this.detectWrap.appendChild(this.detectFill);
+
+    this.graftWrap = document.createElement('div');
+    this.graftWrap.className = 'hud-graft is-hidden';
+    this.graftFill = document.createElement('div');
+    this.graftFill.className = 'hud-graft-fill';
+    this.graftLabel = document.createElement('span');
+    this.graftLabel.className = 'hud-graft-label';
+    this.graftWrap.appendChild(this.graftFill);
+    this.graftWrap.appendChild(this.graftLabel);
 
     this.objBox = document.createElement('aside');
     this.objBox.className = import.meta.env.DEV
@@ -170,6 +198,9 @@ export class PlayerHud implements Disposable {
     container.appendChild(this.reticle);
     container.appendChild(this.promptEl);
     container.appendChild(this.staminaWrap);
+    container.appendChild(this.healthWrap);
+    container.appendChild(this.detectWrap);
+    container.appendChild(this.graftWrap);
     container.appendChild(this.objBox);
     container.appendChild(this.subtitleEl);
     container.appendChild(this.toastEl);
@@ -206,6 +237,25 @@ export class PlayerHud implements Disposable {
         this.staminaFill.style.width = `${pct.toFixed(1)}%`;
         this.staminaWrap.classList.toggle('is-hidden', pct >= 99.5);
         this.staminaFill.classList.toggle('is-exhausted', exhausted);
+      }),
+      bus.on('player:healthChanged', ({ health }) => {
+        const pct = Math.max(0, Math.min(100, health));
+        this.healthFill.style.width = `${pct.toFixed(0)}%`;
+        this.healthWrap.classList.toggle('is-hidden', pct >= 99.5);
+      }),
+      bus.on('player:detectionChanged', ({ level01, spotted }) => {
+        this.detectWrap.classList.toggle('is-hidden', level01 < 0.04);
+        this.detectFill.style.width = `${Math.round(level01 * 100)}%`;
+        this.detectFill.classList.toggle('is-spotted', spotted);
+      }),
+      bus.on('ability:stateChanged', (snap) => {
+        this.graftWrap.classList.toggle('is-hidden', !snap.unlocked);
+        this.graftFill.style.width = `${Math.round((snap.energy / snap.maxEnergy) * 100)}%`;
+        const tags: string[] = ['[Q] Sense', '[RMB] TK', '[R] Pulse', '[V] Shield'];
+        if (snap.perceptionActive) tags[0] = '● SENSE';
+        if (snap.telekinesisHolding) tags[1] = '● HOLD [LMB]';
+        if (snap.shieldActive) tags[3] = '● SHIELD';
+        this.graftLabel.textContent = tags.join('  ·  ');
       }),
       bus.on('objective:updated', ({ active, toast }) => {
         if (active.length === 0) {
@@ -524,6 +574,9 @@ export class PlayerHud implements Disposable {
     this.reticle.remove();
     this.promptEl.remove();
     this.staminaWrap.remove();
+    this.healthWrap.remove();
+    this.detectWrap.remove();
+    this.graftWrap.remove();
     this.objBox.remove();
     this.subtitleEl.remove();
     this.toastEl.remove();

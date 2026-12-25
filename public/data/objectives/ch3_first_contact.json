@@ -1,0 +1,19 @@
+[
+  {
+    "id": "ch3_deck",
+    "titleKey": "obj.ch3_deck.title",
+    "completionFlag": "ch3.drone_bypassed"
+  },
+  {
+    "id": "ch3_keycard",
+    "titleKey": "obj.ch3_keycard.title",
+    "prerequisiteFlag": "ch3.drone_bypassed",
+    "completionFlag": "ch3.metro_keycard_taken"
+  },
+  {
+    "id": "ch3_hatch",
+    "titleKey": "obj.ch3_hatch.title",
+    "prerequisiteFlag": "ch3.metro_keycard_taken",
+    "completionFlag": "ch3.exited_to_ch4"
+  }
+]
