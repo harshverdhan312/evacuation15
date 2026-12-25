@@ -77,15 +77,15 @@ export class Ch3FirstContactScene implements Disposable {
     this.assets = deps.assets;
     this.physics = deps.physics;
 
-    // Burning orange-slate invasion noon!
+    // Burning orange-slate invasion noon spilling into the parking deck!
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#2c2420');
-    this.scene.fog = new THREE.FogExp2('#2e2520', 0.022);
+    this.scene.background = new THREE.Color('#4b3d33');
+    this.scene.fog = new THREE.FogExp2('#4d3e33', 0.015);
 
-    const hemi = new THREE.HemisphereLight('#8d725c', '#1e1b18', 0.72);
+    const hemi = new THREE.HemisphereLight('#c4a487', '#352e28', 1.22);
     this.scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight('#ff9e61', 1.15);
+    this.keyLight = new THREE.DirectionalLight('#ffb982', 1.85);
     this.keyLight.position.set(-14, 18, 12);
     this.scene.add(this.keyLight);
 
@@ -106,12 +106,15 @@ export class Ch3FirstContactScene implements Disposable {
       [6, -14],
       [0, -26],
     ] as Array<[number, number]>) {
-      const pl = new THREE.PointLight('#ffaa5a', 11, 16, 1.8);
+      const pl = new THREE.PointLight('#ffbd75', 22, 20, 1.5);
       pl.position.set(lx, 3.6, lz);
       this.scene.add(pl);
     }
 
     // Distant orbital pod crater glow outside entrance behind player.
+    const podLight = new THREE.PointLight('#ff6a2b', 28, 22, 1.5);
+    podLight.position.set(-8.5, 2.4, 16);
+    this.scene.add(podLight);
     this.podGlow = new THREE.Mesh(
       new THREE.CylinderGeometry(1.1, 1.8, 3.2, 6),
       new THREE.MeshStandardMaterial({

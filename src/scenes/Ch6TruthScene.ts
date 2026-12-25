@@ -108,20 +108,20 @@ export class Ch6TruthScene implements Disposable {
     this.physics = deps.physics;
     this.deps.abilities.unlock();
 
-    // Stark subterranean cathedral: cold cyan alien masonry vs sodium E-15 steel.
+    // High-contrast subterranean cathedral: vivid cyan alien masonry vs sodium E-15 steel.
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#0c121b');
-    this.scene.fog = new THREE.FogExp2('#0e1622', 0.014);
+    this.scene.background = new THREE.Color('#1a2738');
+    this.scene.fog = new THREE.FogExp2('#1d2d40', 0.01);
 
-    const hemi = new THREE.HemisphereLight('#84b9d4', '#2e2620', 1.15);
+    const hemi = new THREE.HemisphereLight('#a2d2eb', '#3d332a', 1.38);
     this.scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight('#d8f0ff', 1.6);
+    this.keyLight = new THREE.DirectionalLight('#e3f4ff', 1.9);
     this.keyLight.position.set(14, 28, 12);
     this.scene.add(this.keyLight);
 
     // Central subterranean cyan vault uplight for strong boss-arena silhouette contrast.
-    const vaultFill = new THREE.PointLight('#3fd1b2', 30, 42, 1.3);
+    const vaultFill = new THREE.PointLight('#4de6c6', 44, 48, 1.2);
     vaultFill.position.set(0, 8.5, -4);
     this.scene.add(vaultFill);
 
@@ -152,7 +152,7 @@ export class Ch6TruthScene implements Disposable {
       const seg = new THREE.Mesh(
         new THREE.BoxGeometry(14.0, 16, 1.2),
         new THREE.MeshStandardMaterial({
-          color: i % 2 === 0 ? '#2f3a48' : '#212b38',
+          color: i % 2 === 0 ? '#3b4a5c' : '#2a3748',
           roughness: 0.65,
           metalness: 0.35,
         })

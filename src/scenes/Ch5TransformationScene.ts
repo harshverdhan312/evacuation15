@@ -115,22 +115,22 @@ export class Ch5TransformationScene implements Disposable {
     this.physics = deps.physics;
     this.deps.abilities.unlock();
 
-    // Storm-darkened ash twilight sky!
+    // Dramatic smoky sunset sky over the railyard — crisp contrast & readability!
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#272b34');
-    this.scene.fog = new THREE.FogExp2('#2a2e38', 0.014);
+    this.scene.background = new THREE.Color('#6a5d66');
+    this.scene.fog = new THREE.FogExp2('#806961', 0.0095);
 
-    const hemi = new THREE.HemisphereLight('#788ca8', '#2a221d', 0.8);
+    const hemi = new THREE.HemisphereLight('#d6d0e0', '#4a3a30', 1.32);
     this.scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight('#b8c6db', 1.3);
+    this.keyLight = new THREE.DirectionalLight('#ffd2a1', 2.15);
     this.keyLight.position.set(-16, 26, -12);
     this.scene.add(this.keyLight);
 
     // Rail yard floor, tracks & substation enclosure.
-    this.addStaticBox([0, -0.25, -4], [32, 0.5, 68], '#35393e', 'concrete', 0.78);
-    this.addStaticBox([-16, 2.2, -4], [0.5, 4.4, 68], '#40454c', 'metal_grate', 0.65);
-    this.addStaticBox([16, 2.2, -4], [0.5, 4.4, 68], '#40454c', 'metal_grate', 0.65);
+    this.addStaticBox([0, -0.25, -4], [32, 0.5, 68], '#4d525a', 'concrete', 0.72);
+    this.addStaticBox([-16, 2.2, -4], [0.5, 4.4, 68], '#545b64', 'metal_grate', 0.6);
+    this.addStaticBox([16, 2.2, -4], [0.5, 4.4, 68], '#545b64', 'metal_grate', 0.6);
     this.addStaticBox([0, 2.2, 30], [32, 4.4, 0.5], '#40454c', 'concrete', 0.88);
     this.addStaticBox([0, 2.2, -38], [32, 4.4, 0.5], '#343b45', 'concrete', 0.88);
 

@@ -103,13 +103,13 @@ export class Ch4DiscoveryScene implements Disposable {
     this.physics = deps.physics;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#0f1216');
-    this.scene.fog = new THREE.FogExp2('#10151b', 0.026);
+    this.scene.background = new THREE.Color('#1f2830');
+    this.scene.fog = new THREE.FogExp2('#1f2b33', 0.016);
 
-    const hemi = new THREE.HemisphereLight('#5c3430', '#111618', 0.65);
+    const hemi = new THREE.HemisphereLight('#89b2b8', '#2a2422', 1.15);
     this.scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight('#7ea8a0', 0.72);
+    this.keyLight = new THREE.DirectionalLight('#9ad4c9', 1.25);
     this.keyLight.position.set(0, 12, -20);
     this.scene.add(this.keyLight);
 
@@ -125,7 +125,7 @@ export class Ch4DiscoveryScene implements Disposable {
 
     // Emergency backup red lights in metro section.
     for (const lz of [18, 8, -2]) {
-      const rl = new THREE.PointLight('#d9382e', 14, 14, 1.8);
+      const rl = new THREE.PointLight('#f04a3e', 24, 18, 1.5);
       rl.position.set(0, 3.8, lz);
       this.scene.add(rl);
       this.scene.add(
