@@ -1,6 +1,6 @@
 {
   "meta.title": "EVACUATION 15",
-  "meta.milestone": "Milestone 4 — Apartment 4B Vertical Slice",
+  "meta.milestone": "Milestone 5 — Building Interior, Audio & Cell Streaming",
   "status.booting": "Initializing graphics engine…",
   "status.paused": "Simulation paused",
   "status.context_lost": "Graphics context interrupted — recovering…",
@@ -31,6 +31,17 @@
   "interact.close_balcony": "Slide Close Balcony Door",
   "interact.exit_apt": "Leave Apartment 4B",
   "interact.toggle_light": "Toggle Lamp",
+  "interact.call_elevator": "Call Elevator",
+  "interact.exit_street": "Push Open to Alderwood Ave",
+
+  "obj.bldg_maya.title": "Check the hallway — speak with Maya",
+  "obj.bldg_stairwell.title": "Take the stairwell down to the ground lobby",
+  "obj.bldg_street_exit.title": "Exit the lobby onto Alderwood Avenue",
+
+  "sub.maya_corridor": "Dan! Did you see the broadcast? Elevators are completely dead—take the stairwell before the lobby locks up!",
+  "sub.elevator_dead": "Dead. Maintenance shut it down — have to take the stairs.",
+  "sub.lobby_arrival": "Lobby. Sounds like absolute chaos outside.",
+  "sub.street_tease": "Alderwood Avenue street slice, civilians & spacecraft cliffhanger arrive in Milestone 6!",
 
   "obj.apt_balcony.title": "Investigate the sirens — go to the balcony",
   "obj.apt_laptop.title": "Check the emergency broadcast on your laptop",

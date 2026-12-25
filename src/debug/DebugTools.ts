@@ -24,7 +24,7 @@ export class DebugTools {
     this.root.innerHTML = `
       <div class="debug-header">
         <span>EVAC-15 · DEV TELEMETRY</span>
-        <span class="debug-badge">M4</span>
+        <span class="debug-badge">M5</span>
       </div>
       <div class="debug-stats" data-role="stats">Collecting frames…</div>
       <div class="debug-actions">
@@ -36,6 +36,8 @@ export class DebugTools {
         <button type="button" data-action="save">Save</button>
         <button type="button" data-action="load">Load</button>
         <button type="button" data-action="clear-save">Clear</button>
+        <button type="button" data-action="jump-bldg" class="span-2">Jump → Bldg</button>
+        <button type="button" data-action="mute">Mute</button>
         <button type="button" data-action="motion" class="span-3">Reduced Motion: Off</button>
         <button type="button" data-action="lose-ctx" class="span-3 danger-btn" title="Simulate WebGL context loss and automatic recovery">Test Ctx Loss</button>
       </div>
@@ -66,6 +68,10 @@ export class DebugTools {
         this.bus.emit('debug:quickLoad', {});
       } else if (action === 'clear-save') {
         this.bus.emit('debug:clearSave', {});
+      } else if (action === 'jump-bldg') {
+        this.bus.emit('debug:jumpBuilding', {});
+      } else if (action === 'mute') {
+        this.bus.emit('audio:toggleMute', {});
       } else if (action === 'motion') {
         const next = !this.settings.current.reducedMotion;
         this.settings.setReducedMotion(next);

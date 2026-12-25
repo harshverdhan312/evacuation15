@@ -87,7 +87,7 @@ export class PlayerHud implements Disposable {
         <p class="lock-controls">
           <kbd>WASD</kbd> Move &nbsp;·&nbsp; <kbd>E</kbd> Interact &nbsp;·&nbsp;
           <kbd>F</kbd> Flashlight &nbsp;·&nbsp; <kbd>Tab</kbd> Backpack &nbsp;·&nbsp;
-          <kbd>F5</kbd>/<kbd>F9</kbd> Save/Load
+          <kbd>M</kbd> Mute &nbsp;·&nbsp; <kbd>F5</kbd>/<kbd>F9</kbd> Save/Load
         </p>
       </div>
     `;

@@ -1,0 +1,19 @@
+[
+  {
+    "id": "bldg_maya",
+    "titleKey": "obj.bldg_maya.title",
+    "completionFlag": "prologue.maya_met"
+  },
+  {
+    "id": "bldg_stairwell",
+    "titleKey": "obj.bldg_stairwell.title",
+    "prerequisiteFlag": "prologue.maya_met",
+    "completionFlag": "prologue.lobby_reached"
+  },
+  {
+    "id": "bldg_street_exit",
+    "titleKey": "obj.bldg_street_exit.title",
+    "prerequisiteFlag": "prologue.lobby_reached",
+    "completionFlag": "prologue.street_entered"
+  }
+]

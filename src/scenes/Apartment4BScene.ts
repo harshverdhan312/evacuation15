@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { EventBus } from '@/core/EventBus';
 import type { Disposable, QualityPresetConfig, SurfaceType } from '@/core/Types';
 import type { AssetManager } from '@/engine/AssetManager';
+import type { AudioManager } from '@/engine/AudioManager';
 import {
   INTERACTABLE_SENSOR_GROUPS,
   STATIC_WORLD_GROUPS,
@@ -38,10 +39,12 @@ export interface Apt4BDeps {
   interaction: InteractionSystem;
   inventory: InventorySystem;
   narrative: NarrativeSystem;
+  audio: AudioManager;
   bus: EventBus;
   initialPreset: QualityPresetConfig;
   t: (key: string) => string;
   onAutoCheckpoint: (checkpointId: string) => void;
+  onExitApartment: () => void;
 }
 
 class SimpleActionInteractable implements InteractableEntity {
@@ -101,6 +104,7 @@ class SlidingGlassDoor implements InteractableEntity {
   private readonly closeLabel: string;
   private open = false;
   private progress = 0;
+  private readonly onToggleOpen?: (open: boolean) => void;
 
   constructor(opts: {
     id: string;
@@ -114,6 +118,7 @@ class SlidingGlassDoor implements InteractableEntity {
     physics: PhysicsWorld;
     openLabel: string;
     closeLabel: string;
+    onToggleOpen?: (open: boolean) => void;
   }) {
     this.id = opts.id;
     this.panel = opts.panel;
@@ -122,6 +127,7 @@ class SlidingGlassDoor implements InteractableEntity {
     this.physics = opts.physics;
     this.openLabel = opts.openLabel;
     this.closeLabel = opts.closeLabel;
+    this.onToggleOpen = opts.onToggleOpen;
 
     const solid = opts.physics.addStaticBox(SCENE_SCOPE, {
       center: { x: opts.closedX, y: opts.y, z: opts.z },
@@ -156,6 +162,7 @@ class SlidingGlassDoor implements InteractableEntity {
   }
   onInteract(): void {
     this.open = !this.open;
+    this.onToggleOpen?.(this.open);
   }
   update(dt: number): void {
     const target = this.open ? 1 : 0;
@@ -498,6 +505,9 @@ export class Apartment4BScene implements Disposable {
       this.balconyTriggered = true;
       this.chopperActive = true;
       this.chopperTime = 0;
+      this.deps.audio.setExteriorOpenness(1.0);
+      this.deps.audio.setChopperActive(true);
+      this.deps.audio.setTension(0.48);
       this.deps.narrative.setFlag('prologue.balcony_seen', true);
       this.deps.narrative.showSubtitle(
         this.deps.t('sub.balcony_chopper'),
@@ -581,6 +591,11 @@ export class Apartment4BScene implements Disposable {
         physics: this.physics,
         openLabel: deps.t('interact.open_balcony'),
         closeLabel: deps.t('interact.close_balcony'),
+        onToggleOpen: (open) => {
+          deps.audio.playSfx(open ? 'drawer_open' : 'drawer_close');
+          deps.audio.setExteriorOpenness(open ? 1.0 : 0.0);
+          deps.audio.setChopperActive(open && this.chopperActive);
+        },
       })
     );
 
@@ -622,6 +637,7 @@ export class Apartment4BScene implements Disposable {
         promptText: `${deps.t('interact.take')} ${deps.t('item.phone.name')}`,
         onCollect: () => {
           deps.inventory.addItem('phone', 1);
+          deps.audio.playSfx('pickup');
           deps.bus.emit('phone:open', {});
           this.evaluateSupplyGoal();
         },
@@ -682,6 +698,7 @@ export class Apartment4BScene implements Disposable {
         promptText: `${deps.t('interact.take')} ${deps.t('item.gauze.name')}`,
         onCollect: () => {
           deps.inventory.addItem('gauze', 1);
+          deps.audio.playSfx('pickup');
           this.evaluateSupplyGoal();
         },
       })
@@ -787,6 +804,7 @@ export class Apartment4BScene implements Disposable {
         promptText: `${deps.t('interact.take')} ${deps.t('item.water.name')}`,
         onCollect: () => {
           deps.inventory.addItem('water', 1);
+          deps.audio.playSfx('pickup');
           this.evaluateSupplyGoal();
         },
       })
@@ -823,6 +841,7 @@ export class Apartment4BScene implements Disposable {
         isGateOpen: () => leftDrawer.controller.isAccessibleForLoot,
         onCollect: () => {
           deps.inventory.addItem('flashlight', 1);
+          deps.audio.playSfx('pickup');
           this.evaluateSupplyGoal();
         },
       })
@@ -847,6 +866,7 @@ export class Apartment4BScene implements Disposable {
         isGateOpen: () => rightDrawer.controller.isAccessibleForLoot,
         onCollect: () => {
           deps.inventory.addItem('battery', 2);
+          deps.audio.playSfx('pickup');
           this.evaluateSupplyGoal();
         },
       })
@@ -892,6 +912,7 @@ export class Apartment4BScene implements Disposable {
       physics: this.physics,
       openLabel: deps.t('interact.open_drawer'),
       closeLabel: deps.t('interact.close_drawer'),
+      onToggle: (open) => deps.audio.playSfx(open ? 'drawer_open' : 'drawer_close'),
     });
     deps.interaction.register(controller);
     return { group, controller };
@@ -943,6 +964,7 @@ export class Apartment4BScene implements Disposable {
         promptText: `${deps.t('interact.take')} ${deps.t('item.apt_keys.name')}`,
         onCollect: () => {
           deps.inventory.addItem('apt_keys', 1);
+          deps.audio.playSfx('pickup');
           this.evaluateSupplyGoal();
         },
       })
@@ -982,6 +1004,7 @@ export class Apartment4BScene implements Disposable {
         lockedLabel: deps.t('interact.exit_apt'),
         hasKey: () => this.checkSuppliesReady(),
         onLockedAttempt: () => {
+          deps.audio.playSfx('door_locked');
           const missing: string[] = [];
           if (!deps.inventory.hasItem('phone')) missing.push('Phone');
           if (!deps.inventory.hasItem('apt_keys')) missing.push('Keys');
@@ -998,13 +1021,10 @@ export class Apartment4BScene implements Disposable {
           );
         },
         onUnlocked: () => {
+          deps.audio.playSfx('door_open');
           deps.narrative.setFlag('prologue.apt_exited', true);
-          deps.narrative.showSubtitle(
-            deps.t('sub.apt_complete'),
-            5.0,
-            'DAN'
-          );
           deps.onAutoCheckpoint('apt_exited');
+          deps.onExitApartment();
         },
       })
     );

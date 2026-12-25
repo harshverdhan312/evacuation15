@@ -10,6 +10,7 @@ import type {
   SaveSnapshot,
 } from './Types';
 import { AssetManager } from '@/engine/AssetManager';
+import { AudioManager } from '@/engine/AudioManager';
 import { InputManager } from '@/engine/InputManager';
 import { PhysicsWorld } from '@/engine/PhysicsWorld';
 import { RenderManager } from '@/engine/RenderManager';
@@ -24,8 +25,12 @@ import {
   SaveManager,
 } from '@/persistence/SaveManager';
 import { Apartment4BScene } from '@/scenes/Apartment4BScene';
+import { BuildingInteriorScene } from '@/scenes/BuildingInteriorScene';
 import type { ErrorOverlay } from '@/ui/ErrorOverlay';
 import { PlayerHud } from '@/ui/PlayerHud';
+
+type ActiveCellId = 'cell_apt_4b' | 'cell_bldg_interior';
+type ActiveScene = Apartment4BScene | BuildingInteriorScene;
 
 interface I18nTable {
   [key: string]: string;
@@ -40,6 +45,7 @@ export class GameCore implements Disposable {
   readonly bus: EventBus;
   readonly settings: Settings;
   readonly assets: AssetManager;
+  readonly audio: AudioManager;
   readonly renderer: RenderManager;
   readonly input: InputManager;
   readonly loop: GameLoop;
@@ -50,9 +56,14 @@ export class GameCore implements Disposable {
 
   private physics: PhysicsWorld | null = null;
   private interaction: InteractionSystem | null = null;
-  private scene: Apartment4BScene | null = null;
+  private activeCellId: ActiveCellId = 'cell_apt_4b';
+  private aptScene: Apartment4BScene | null = null;
+  private bldgScene: BuildingInteriorScene | null = null;
   private player: PlayerController | null = null;
   private hud: PlayerHud | null = null;
+  private transitioning = false;
+  private aptObjectives: ObjectiveDefinition[] = [];
+  private bldgObjectives: ObjectiveDefinition[] = [];
 
   private readonly errorOverlay: ErrorOverlay;
   private readonly uiRoot: HTMLElement;
@@ -78,6 +89,7 @@ export class GameCore implements Disposable {
     this.bus = new EventBus();
     this.settings = new Settings(this.bus, capabilities.recommendedPreset);
     this.assets = new AssetManager();
+    this.audio = new AudioManager(this.bus, this.settings);
     this.renderer = new RenderManager(canvas, this.settings, this.bus);
     this.input = new InputManager(canvas, this.bus, this.settings);
     this.inventory = new InventorySystem(this.bus);
@@ -96,15 +108,15 @@ export class GameCore implements Disposable {
 
     this.unsubs.push(
       this.bus.on('settings:qualityChanged', () => {
-        this.scene?.applyQuality(this.settings.presetConfig);
+        this.currentScene?.applyQuality(this.settings.presetConfig);
       }),
       this.bus.on('settings:updated', () => {
         this.renderer.handleResize();
       }),
       this.bus.on('debug:toggleColliders', () => {
         this.showColliders = !this.showColliders;
-        if (this.scene && this.physics) {
-          this.physics.syncDebugWireframe(this.scene.scene, this.showColliders);
+        if (this.currentScene && this.physics) {
+          this.physics.syncDebugWireframe(this.currentScene.scene, this.showColliders);
         }
       }),
       this.bus.on('debug:resetPlayer', () => {
@@ -119,16 +131,43 @@ export class GameCore implements Disposable {
       this.bus.on('debug:clearSave', () => {
         void this.clearCheckpointAndReset();
       }),
+      this.bus.on('debug:jumpBuilding', () => {
+        this.audio.unlock();
+        if (!this.inventory.hasItem('flashlight')) {
+          this.inventory.addItem('flashlight', 1);
+        }
+        if (!this.inventory.hasItem('phone')) {
+          this.inventory.addItem('phone', 1);
+        }
+        if (!this.inventory.hasItem('apt_keys')) {
+          this.inventory.addItem('apt_keys', 1);
+        }
+        this.transitionToBuilding();
+      }),
+      this.bus.on('audio:toggleMute', () => {
+        this.audio.unlock();
+        const muted = this.audio.toggleMute();
+        this.bus.emit('save:toast', {
+          text: muted ? 'Audio muted [M]' : 'Audio unmuted [M]',
+        });
+      }),
       this.bus.on('note:open', () => {
         this.input.exitPointerLock();
         this.setState('PAUSED');
       }),
       this.bus.on('laptop:open', () => {
+        this.audio.unlock();
         this.input.exitPointerLock();
         this.setState('PAUSED');
+        this.audio.speakLine(
+          'This is an urgent Port Halcyon civil-defense directive. Regional telemetry has detected unidentified extraterrestrial objects entering low atmosphere. All residents of District 4 are ordered to evacuate immediately to Evacuation Zone E-15, fifteen kilometres northeast along Ring Road. Take keys, portable light, water, and identification. Do not use residential elevators. Remain calm.',
+          { pitch: 0.94, rate: 0.98, radioStatic: true }
+        );
       }),
       this.bus.on('laptop:close', ({ completedBroadcast }) => {
         if (completedBroadcast && !this.narrative.hasFlag('prologue.broadcast_watched')) {
+          this.audio.playSfx('glitch_spike');
+          this.audio.setTension(0.6);
           this.narrative.setFlag('prologue.broadcast_watched', true);
           this.narrative.showSubtitle(
             this.t(
@@ -138,15 +177,17 @@ export class GameCore implements Disposable {
             4.5,
             'DAN'
           );
-          this.scene?.evaluateSupplyGoal();
+          this.aptScene?.evaluateSupplyGoal();
           void this.saveCheckpoint('apt_broadcast_done');
         }
       }),
       this.bus.on('phone:open', () => {
+        this.audio.unlock();
         this.input.exitPointerLock();
         this.setState('PAUSED');
       }),
       this.bus.on('input:pointerLockChanged', ({ locked }) => {
+        if (locked) this.audio.unlock();
         if (this.state === 'CONTEXT_LOST' || this.state === 'ERROR') return;
         this.setState(locked ? 'PLAYING' : 'PAUSED');
       }),
@@ -164,11 +205,15 @@ export class GameCore implements Disposable {
       }),
       this.bus.on('renderer:contextRestored', () => {
         this.errorOverlay.hide();
-        this.scene?.applyQuality(this.settings.presetConfig);
+        this.currentScene?.applyQuality(this.settings.presetConfig);
         this.loop.setPaused(false);
         this.setState(this.input.isPointerLocked ? 'PLAYING' : 'PAUSED');
       })
     );
+  }
+
+  private get currentScene(): ActiveScene | null {
+    return this.activeCellId === 'cell_apt_4b' ? this.aptScene : this.bldgScene;
   }
 
   get appState(): AppState {
@@ -177,7 +222,7 @@ export class GameCore implements Disposable {
 
   async start(): Promise<void> {
     this.setState('LOADING');
-    const [i18nData, itemCatalog, objectiveDefs] = await Promise.all([
+    const [i18nData, itemCatalog, aptDefs, bldgDefs] = await Promise.all([
       this.assets.loadJson<I18nTable>('/data/i18n/en.json').catch(() => ({})),
       this.assets
         .loadJson<Record<string, ItemDefinition>>('/data/items/items.json')
@@ -185,12 +230,17 @@ export class GameCore implements Disposable {
       this.assets
         .loadJson<ObjectiveDefinition[]>('/data/objectives/prologue_apt.json')
         .catch(() => []),
+      this.assets
+        .loadJson<ObjectiveDefinition[]>('/data/objectives/prologue_bldg.json')
+        .catch(() => []),
       PhysicsWorld.ensureInitialized(),
     ]);
     this.i18n = i18nData;
+    this.aptObjectives = aptDefs;
+    this.bldgObjectives = bldgDefs;
     this.inventory.loadCatalog(itemCatalog);
     this.objectives.setTranslator((k) => this.t(k, k));
-    this.objectives.loadDefinitions(objectiveDefs);
+    this.objectives.loadDefinitions(this.aptObjectives);
 
     this.physics = new PhysicsWorld(-20.0);
     this.interaction = new InteractionSystem(
@@ -198,26 +248,16 @@ export class GameCore implements Disposable {
       this.physics,
       this.input
     );
-    this.scene = new Apartment4BScene({
-      assets: this.assets,
-      physics: this.physics,
-      interaction: this.interaction,
-      inventory: this.inventory,
-      narrative: this.narrative,
-      bus: this.bus,
-      initialPreset: this.settings.presetConfig,
-      t: (k) => this.t(k, k),
-      onAutoCheckpoint: (id) => {
-        void this.saveCheckpoint(id);
-      },
-    });
+    this.mountApartmentCell();
+    if (!this.aptScene) throw new Error('Failed to create Apartment 4B cell');
+
     this.player = new PlayerController(
       this.physics,
       this.input,
       this.settings,
       this.bus,
-      this.scene.spawnPos,
-      this.scene.spawnYaw
+      this.aptScene.spawnPos,
+      this.aptScene.spawnYaw
     );
     this.player.setFlashlightPredicate(() =>
       this.inventory.hasItem('flashlight')
@@ -230,7 +270,10 @@ export class GameCore implements Disposable {
       this.bus,
       this.inventory,
       (k) => this.t(k, k),
-      () => this.input.requestPointerLock(),
+      () => {
+        this.audio.unlock();
+        this.input.requestPointerLock();
+      },
       () => this.input.requestPointerLock()
     );
 
@@ -249,6 +292,85 @@ export class GameCore implements Disposable {
 
     this.setState('PAUSED');
     this.loop.start();
+  }
+
+  private mountApartmentCell(): void {
+    if (!this.physics || !this.interaction) return;
+    this.interaction.clear();
+    this.bldgScene?.dispose();
+    this.bldgScene = null;
+    this.activeCellId = 'cell_apt_4b';
+    this.objectives.loadDefinitions(this.aptObjectives);
+    this.aptScene = new Apartment4BScene({
+      assets: this.assets,
+      physics: this.physics,
+      interaction: this.interaction,
+      inventory: this.inventory,
+      narrative: this.narrative,
+      audio: this.audio,
+      bus: this.bus,
+      initialPreset: this.settings.presetConfig,
+      t: (k) => this.t(k, k),
+      onAutoCheckpoint: (id) => {
+        void this.saveCheckpoint(id);
+      },
+      onExitApartment: () => {
+        this.transitionToBuilding();
+      },
+    });
+  }
+
+  private mountBuildingCell(): void {
+    if (!this.physics || !this.interaction) return;
+    this.interaction.clear();
+    this.aptScene?.dispose();
+    this.aptScene = null;
+    this.activeCellId = 'cell_bldg_interior';
+    this.objectives.loadDefinitions(this.bldgObjectives);
+    this.bldgScene = new BuildingInteriorScene({
+      assets: this.assets,
+      physics: this.physics,
+      interaction: this.interaction,
+      inventory: this.inventory,
+      narrative: this.narrative,
+      audio: this.audio,
+      bus: this.bus,
+      initialPreset: this.settings.presetConfig,
+      t: (k) => this.t(k, k),
+      onAutoCheckpoint: (id) => {
+        void this.saveCheckpoint(id);
+      },
+    });
+    this.audio.setChopperActive(false);
+    this.audio.setExteriorOpenness(0.18);
+    this.audio.setTension(0.5);
+  }
+
+  private transitionToBuilding(): void {
+    if (this.transitioning || this.activeCellId === 'cell_bldg_interior') return;
+    this.transitioning = true;
+    this.bus.emit('wakeup:fade', { opacity: 1.0 });
+
+    this.narrative.playSequence([
+      {
+        waitSec: 0.4,
+        run: () => {
+          this.mountBuildingCell();
+          if (this.bldgScene && this.player) {
+            this.player.setTransform(
+              this.bldgScene.spawnPos,
+              this.bldgScene.spawnYaw,
+              0,
+              false
+            );
+          }
+          this.objectives.evaluateFlags(this.narrative.getAllFlags());
+          void this.saveCheckpoint('bldg_corridor_enter');
+          this.bus.emit('wakeup:fade', { opacity: 0.0 });
+          this.transitioning = false;
+        },
+      },
+    ]);
   }
 
   private handleGlobalShortcuts(e: KeyboardEvent): void {
@@ -271,6 +393,10 @@ export class GameCore implements Disposable {
       this.hud.closeModals();
       return;
     }
+    if (e.code === 'KeyM') {
+      this.bus.emit('audio:toggleMute', {});
+      return;
+    }
     if (e.code === 'F5') {
       e.preventDefault();
       void this.saveCheckpoint('manual_f5');
@@ -291,7 +417,7 @@ export class GameCore implements Disposable {
       slotId: AUTOSAVE_SLOT_ID,
       savedAtIso: new Date().toISOString(),
       chapterId: 'prologue_ch1',
-      cellId: 'cell_apt_4b',
+      cellId: this.activeCellId,
       checkpointId,
       playtimeSeconds: Math.round(this.playtimeSec),
       player: {
@@ -332,11 +458,17 @@ export class GameCore implements Disposable {
       return false;
     }
 
+    if (snap.cellId === 'cell_bldg_interior' && this.activeCellId !== 'cell_bldg_interior') {
+      this.mountBuildingCell();
+    } else if (snap.cellId === 'cell_apt_4b' && this.activeCellId !== 'cell_apt_4b') {
+      this.mountApartmentCell();
+    }
+
     this.playtimeSec = snap.playtimeSeconds;
     this.inventory.restoreSnapshot(snap.inventory, snap.keyring);
     this.interaction.applyStates(snap.entityStates);
     this.narrative.restoreFlags(snap.flags);
-    this.scene?.syncFromFlags();
+    this.currentScene?.syncFromFlags();
     this.objectives.restoreSnapshot(
       snap.objectives.active,
       snap.objectives.completed
@@ -358,11 +490,18 @@ export class GameCore implements Disposable {
     await this.saves.delete(AUTOSAVE_SLOT_ID).catch(() => undefined);
     this.playtimeSec = 0;
     this.inventory.reset();
+    if (this.activeCellId !== 'cell_apt_4b') {
+      this.mountApartmentCell();
+    }
     this.interaction?.resetAll();
     this.narrative.reset();
-    this.scene?.resetSceneFlags();
+    this.aptScene?.resetSceneFlags();
     this.player?.setFlashlightState(false);
-    this.player?.respawn();
+    this.player?.respawn(this.aptScene?.spawnPos, this.aptScene?.spawnYaw);
+    this.audio.setExteriorOpenness(0.0);
+    this.audio.setChopperActive(false);
+    this.audio.setTension(0.2);
+    this.playWakeUpSequence();
     this.bus.emit('save:toast', { text: 'Save cleared — reset complete' });
   }
 
@@ -401,8 +540,8 @@ export class GameCore implements Disposable {
   }
 
   private handleFixedUpdate(fixedDt: number): void {
-    if (this.scene && this.player) {
-      this.scene.fixedUpdate(fixedDt, this.player.position);
+    if (this.currentScene && this.player) {
+      this.currentScene.fixedUpdate(fixedDt, this.player.position);
     }
     const active = this.input.isPointerLocked && !this.hud?.hasOpenModal;
     if (active) {
@@ -410,16 +549,17 @@ export class GameCore implements Disposable {
       this.player?.fixedUpdate(fixedDt);
     }
     this.physics?.step(fixedDt);
-    if (this.showColliders && this.scene && this.physics) {
-      this.physics.syncDebugWireframe(this.scene.scene, true);
+    if (this.showColliders && this.currentScene && this.physics) {
+      this.physics.syncDebugWireframe(this.currentScene.scene, true);
     }
   }
 
   private handleUpdate(dt: number): void {
     const active = this.input.isPointerLocked && !this.hud?.hasOpenModal;
+    this.audio.update(dt);
+    this.narrative.update(dt);
     if (active) {
       this.player?.update(dt);
-      this.narrative.update(dt);
     }
     if (this.player && this.interaction) {
       this.interaction.update(dt, this.player.camera, active);
@@ -428,8 +568,8 @@ export class GameCore implements Disposable {
   }
 
   private handleRender(): void {
-    if (!this.scene || !this.player) return;
-    this.renderer.render(this.scene.scene, this.player.camera);
+    if (!this.currentScene || !this.player) return;
+    this.renderer.render(this.currentScene.scene, this.player.camera);
   }
 
   private emitTelemetry(stats: {
@@ -498,7 +638,7 @@ export class GameCore implements Disposable {
       </div>
       <p class="m1-subtitle">${this.t(
         'meta.milestone',
-        'Milestone 4 — Apartment 4B Vertical Slice'
+        'Milestone 5 — Building Interior, Audio & Cell Streaming'
       )}</p>
     `;
     this.uiRoot.appendChild(shell);
@@ -515,8 +655,10 @@ export class GameCore implements Disposable {
     this.shellEl?.remove();
     for (const unsub of this.unsubs) unsub();
     this.player?.dispose();
-    this.scene?.dispose();
+    this.aptScene?.dispose();
+    this.bldgScene?.dispose();
     this.physics?.dispose();
+    this.audio.dispose();
     this.input.dispose();
     this.renderer.dispose();
     this.assets.dispose();

@@ -38,6 +38,8 @@ export interface GameEventMap {
   'phone:open': Record<string, never>;
   'phone:close': Record<string, never>;
   'wakeup:fade': { opacity: number };
+  'cell:transitionToBuilding': Record<string, never>;
+  'audio:toggleMute': Record<string, never>;
   'narrative:flagSet': { key: string; value: boolean | number | string };
   'narrative:subtitle': { speaker?: string; text: string; durationSec: number };
   'objective:updated': {
@@ -53,6 +55,7 @@ export interface GameEventMap {
   'debug:quickSave': Record<string, never>;
   'debug:quickLoad': Record<string, never>;
   'debug:clearSave': Record<string, never>;
+  'debug:jumpBuilding': Record<string, never>;
   'error:fatal': { title: string; message: string; recoverable: boolean };
 }
 
