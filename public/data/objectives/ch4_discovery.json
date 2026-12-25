@@ -1,0 +1,19 @@
+[
+  {
+    "id": "ch4_breakers",
+    "titleKey": "obj.ch4_breakers.title",
+    "completionFlag": "ch4.breakers_restored"
+  },
+  {
+    "id": "ch4_vael",
+    "titleKey": "obj.ch4_vael.title",
+    "prerequisiteFlag": "ch4.breakers_restored",
+    "completionFlag": "ch4.graft_integrated"
+  },
+  {
+    "id": "ch4_escape",
+    "titleKey": "obj.ch4_escape.title",
+    "prerequisiteFlag": "ch4.graft_integrated",
+    "completionFlag": "ch4.exited_to_ch5"
+  }
+]

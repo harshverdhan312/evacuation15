@@ -15,6 +15,7 @@ import { AudioManager } from '@/engine/AudioManager';
 import { InputManager } from '@/engine/InputManager';
 import { PhysicsWorld } from '@/engine/PhysicsWorld';
 import { RenderManager } from '@/engine/RenderManager';
+import { AbilitySystem } from '@/gameplay/AbilitySystem';
 import { InteractionSystem } from '@/gameplay/InteractionSystem';
 import { InventorySystem } from '@/gameplay/InventorySystem';
 import { NarrativeSystem } from '@/gameplay/NarrativeSystem';
@@ -30,6 +31,7 @@ import { Apartment4BScene } from '@/scenes/Apartment4BScene';
 import { BuildingInteriorScene } from '@/scenes/BuildingInteriorScene';
 import { Ch2EvacuationScene } from '@/scenes/Ch2EvacuationScene';
 import { Ch3FirstContactScene } from '@/scenes/Ch3FirstContactScene';
+import { Ch4DiscoveryScene } from '@/scenes/Ch4DiscoveryScene';
 import type { ErrorOverlay } from '@/ui/ErrorOverlay';
 import { MenuShell } from '@/ui/MenuShell';
 import { PlayerHud } from '@/ui/PlayerHud';
@@ -48,7 +50,8 @@ type ActiveScene =
   | BuildingInteriorScene
   | AlderwoodStreetScene
   | Ch2EvacuationScene
-  | Ch3FirstContactScene;
+  | Ch3FirstContactScene
+  | Ch4DiscoveryScene;
 
 interface I18nTable {
   [key: string]: string;
@@ -71,6 +74,7 @@ export class GameCore implements Disposable {
   readonly objectives: ObjectiveSystem;
   readonly narrative: NarrativeSystem;
   readonly saves: SaveManager;
+  readonly abilities: AbilitySystem;
 
   private physics: PhysicsWorld | null = null;
   private interaction: InteractionSystem | null = null;
@@ -80,6 +84,7 @@ export class GameCore implements Disposable {
   private streetScene: AlderwoodStreetScene | null = null;
   private ch2Scene: Ch2EvacuationScene | null = null;
   private ch3Scene: Ch3FirstContactScene | null = null;
+  private ch4Scene: Ch4DiscoveryScene | null = null;
   private player: PlayerController | null = null;
   private hud: PlayerHud | null = null;
   private menu: MenuShell | null = null;
@@ -93,6 +98,7 @@ export class GameCore implements Disposable {
   private streetObjectives: ObjectiveDefinition[] = [];
   private ch2Objectives: ObjectiveDefinition[] = [];
   private ch3Objectives: ObjectiveDefinition[] = [];
+  private ch4Objectives: ObjectiveDefinition[] = [];
 
   private readonly errorOverlay: ErrorOverlay;
   private readonly uiRoot: HTMLElement;
@@ -106,6 +112,9 @@ export class GameCore implements Disposable {
 
   private readonly onGlobalKeyBound = (e: KeyboardEvent): void =>
     this.handleGlobalShortcuts(e);
+  private readonly onGlobalKeyUpBound = (e: KeyboardEvent): void => {
+    if (e.code === 'KeyV') this.abilities.setShield(false);
+  };
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -125,6 +134,7 @@ export class GameCore implements Disposable {
     this.objectives = new ObjectiveSystem(this.bus, (k) => this.t(k, k));
     this.narrative = new NarrativeSystem(this.bus, this.objectives);
     this.saves = new SaveManager();
+    this.abilities = new AbilitySystem(this.bus);
 
     this.loop = new GameLoop({
       onFixedUpdate: (fixedDt) => this.handleFixedUpdate(fixedDt),
@@ -134,6 +144,7 @@ export class GameCore implements Disposable {
     });
 
     window.addEventListener('keydown', this.onGlobalKeyBound);
+    window.addEventListener('keyup', this.onGlobalKeyUpBound);
 
     this.unsubs.push(
       this.bus.on('settings:qualityChanged', () => {
@@ -226,6 +237,7 @@ export class GameCore implements Disposable {
         this.ensureStarterGear();
         if (chapterId === 'ch2') this.transitionToCh2();
         else if (chapterId === 'ch3') this.transitionToCh3();
+        else if (chapterId === 'ch4') this.transitionToCh4();
         this.input.requestPointerLock();
       }),
       this.bus.on('prologue:complete', () => {
@@ -324,7 +336,8 @@ export class GameCore implements Disposable {
     if (this.activeCellId === 'cell_bldg_interior') return this.bldgScene;
     if (this.activeCellId === 'cell_alderwood_street') return this.streetScene;
     if (this.activeCellId === 'cell_ch2_evacuation') return this.ch2Scene;
-    return this.ch3Scene;
+    if (this.activeCellId === 'cell_ch3_first_contact') return this.ch3Scene;
+    return this.ch4Scene;
   }
 
   get appState(): AppState {
@@ -336,7 +349,7 @@ export class GameCore implements Disposable {
     this.menu = new MenuShell(this.uiRoot, this.bus, this.settings);
     this.menu.setLoadingProgress(0.18, 'Loading localization & schemas…');
 
-    const [i18nData, itemCatalog, aptDefs, bldgDefs, streetDefs, ch2Defs, ch3Defs] = await Promise.all([
+    const [i18nData, itemCatalog, aptDefs, bldgDefs, streetDefs, ch2Defs, ch3Defs, ch4Defs] = await Promise.all([
       this.assets.loadJson<I18nTable>('/data/i18n/en.json').catch(() => ({})),
       this.assets
         .loadJson<Record<string, ItemDefinition>>('/data/items/items.json')
@@ -356,6 +369,9 @@ export class GameCore implements Disposable {
       this.assets
         .loadJson<ObjectiveDefinition[]>('/data/objectives/ch3_first_contact.json')
         .catch(() => []),
+      this.assets
+        .loadJson<ObjectiveDefinition[]>('/data/objectives/ch4_discovery.json')
+        .catch(() => []),
       PhysicsWorld.ensureInitialized(),
     ]);
     this.menu.setLoadingProgress(0.55, 'Building Port Halcyon…');
@@ -366,6 +382,7 @@ export class GameCore implements Disposable {
     this.streetObjectives = streetDefs;
     this.ch2Objectives = ch2Defs;
     this.ch3Objectives = ch3Defs;
+    this.ch4Objectives = ch4Defs;
     this.inventory.loadCatalog(itemCatalog);
     this.objectives.setTranslator((k) => this.t(k, k));
     this.objectives.loadDefinitions(this.aptObjectives);
@@ -448,6 +465,8 @@ export class GameCore implements Disposable {
     this.ch2Scene = null;
     this.ch3Scene?.dispose();
     this.ch3Scene = null;
+    this.ch4Scene?.dispose();
+    this.ch4Scene = null;
   }
 
   private mountApartmentCell(): void {
@@ -600,12 +619,63 @@ export class GameCore implements Disposable {
         flashlightOn: this.player?.isFlashlightOn ?? false,
       }),
       onComplete: () => {
-        this.narrative.showSubtitle('Entering Metro Line 3 — Chapter 4 next!', 3.2, 'SYSTEM');
+        this.transitionToCh4();
       },
     });
     this.audio.setSirensKilled(false);
     this.audio.setExteriorOpenness(0.3);
     this.audio.setTension(0.82);
+  }
+
+  private mountCh4Cell(): void {
+    if (!this.physics || !this.interaction) return;
+    this.interaction.clear();
+    this.disposeAllScenes();
+    this.activeCellId = 'cell_ch4_discovery';
+    this.objectives.loadDefinitions(this.ch4Objectives);
+    this.ch4Scene = new Ch4DiscoveryScene({
+      assets: this.assets,
+      physics: this.physics,
+      interaction: this.interaction,
+      narrative: this.narrative,
+      audio: this.audio,
+      bus: this.bus,
+      initialPreset: this.settings.presetConfig,
+      t: (k) => this.t(k, k),
+      onAutoCheckpoint: (id) => {
+        void this.saveCheckpoint(id);
+      },
+      onUnlockGraft: () => {
+        this.abilities.unlock();
+      },
+      onComplete: () => {
+        this.narrative.showSubtitle('Ascending to storm-lit railyard — Chapter 5 next!', 3.2, 'SYSTEM');
+      },
+    });
+    this.audio.setSirensKilled(false);
+    this.audio.setExteriorOpenness(0.12);
+    this.audio.setTension(0.62);
+  }
+
+  private transitionToCh4(): void {
+    if (this.transitioning || this.activeCellId === 'cell_ch4_discovery') return;
+    this.transitioning = true;
+    this.bus.emit('wakeup:fade', { opacity: 1.0 });
+    this.narrative.playSequence([
+      {
+        waitSec: 0.4,
+        run: () => {
+          this.mountCh4Cell();
+          if (this.ch4Scene && this.player) {
+            this.player.setTransform(this.ch4Scene.spawnPos, this.ch4Scene.spawnYaw, 0, false);
+          }
+          this.objectives.evaluateFlags(this.narrative.getAllFlags());
+          void this.saveCheckpoint('ch4_start');
+          this.bus.emit('wakeup:fade', { opacity: 0.0 });
+          this.transitioning = false;
+        },
+      },
+    ]);
   }
 
   private transitionToCh3(): void {
@@ -737,6 +807,23 @@ export class GameCore implements Disposable {
       this.ch3Scene.throwDistraction(this.player.position, dir);
       return;
     }
+    if (e.code === 'KeyQ' && this.abilities.isUnlocked) {
+      this.abilities.togglePerception();
+      this.audio.playSfx('flashlight_click');
+      return;
+    }
+    if (e.code === 'KeyR' && this.abilities.isUnlocked && this.player) {
+      const dir = this.player.camera.getWorldDirection(new THREE.Vector3());
+      if (this.abilities.tryFirePulse(this.player.position, [dir.x, dir.y, dir.z])) {
+        this.audio.playDirectivePulse();
+        this.bus.emit('camera:shake', { intensity: 0.08, durationSec: 0.25 });
+      }
+      return;
+    }
+    if (e.code === 'KeyV' && this.abilities.isUnlocked) {
+      this.abilities.setShield(true);
+      return;
+    }
     if (e.code === 'KeyH') {
       if (this.playerHealth < 100) {
         if (this.inventory.hasItem('trauma_kit')) {
@@ -816,7 +903,9 @@ export class GameCore implements Disposable {
       return false;
     }
 
-    if (snap.cellId === 'cell_ch3_first_contact' && this.activeCellId !== 'cell_ch3_first_contact') {
+    if (snap.cellId === 'cell_ch4_discovery' && this.activeCellId !== 'cell_ch4_discovery') {
+      this.mountCh4Cell();
+    } else if (snap.cellId === 'cell_ch3_first_contact' && this.activeCellId !== 'cell_ch3_first_contact') {
       this.mountCh3Cell();
     } else if (snap.cellId === 'cell_ch2_evacuation' && this.activeCellId !== 'cell_ch2_evacuation') {
       this.mountCh2Cell();
@@ -927,6 +1016,7 @@ export class GameCore implements Disposable {
       !this.menu?.isBlocking;
     this.audio.update(dt);
     this.narrative.update(dt);
+    this.abilities.update(dt);
     if (active) {
       this.player?.update(dt);
     } else if (this.state === 'MENU' && this.player) {
@@ -1025,6 +1115,7 @@ export class GameCore implements Disposable {
 
   dispose(): void {
     window.removeEventListener('keydown', this.onGlobalKeyBound);
+    window.removeEventListener('keyup', this.onGlobalKeyUpBound);
     this.loop.stop();
     this.narrative.cancelAllSequences();
     this.interaction?.clear();

@@ -24,6 +24,8 @@ export class PlayerHud implements Disposable {
   private readonly graftWrap: HTMLElement;
   private readonly graftFill: HTMLElement;
   private readonly graftLabel: HTMLElement;
+  private readonly perceptionTint: HTMLElement;
+  private readonly shieldRim: HTMLElement;
   private readonly objBox: HTMLElement;
   private readonly subtitleEl: HTMLElement;
   private readonly toastEl: HTMLElement;
@@ -101,6 +103,11 @@ export class PlayerHud implements Disposable {
     this.graftLabel.className = 'hud-graft-label';
     this.graftWrap.appendChild(this.graftFill);
     this.graftWrap.appendChild(this.graftLabel);
+
+    this.perceptionTint = document.createElement('div');
+    this.perceptionTint.className = 'perception-tint';
+    this.shieldRim = document.createElement('div');
+    this.shieldRim.className = 'shield-rim';
 
     this.objBox = document.createElement('aside');
     this.objBox.className = import.meta.env.DEV
@@ -195,6 +202,8 @@ export class PlayerHud implements Disposable {
     this.fadeCurtain.style.opacity = '0';
 
     container.appendChild(this.fadeCurtain);
+    container.appendChild(this.perceptionTint);
+    container.appendChild(this.shieldRim);
     container.appendChild(this.reticle);
     container.appendChild(this.promptEl);
     container.appendChild(this.staminaWrap);
@@ -250,6 +259,8 @@ export class PlayerHud implements Disposable {
       }),
       bus.on('ability:stateChanged', (snap) => {
         this.graftWrap.classList.toggle('is-hidden', !snap.unlocked);
+        this.perceptionTint.classList.toggle('is-active', snap.perceptionActive);
+        this.shieldRim.classList.toggle('is-active', snap.shieldActive);
         this.graftFill.style.width = `${Math.round((snap.energy / snap.maxEnergy) * 100)}%`;
         const tags: string[] = ['[Q] Sense', '[RMB] TK', '[R] Pulse', '[V] Shield'];
         if (snap.perceptionActive) tags[0] = '● SENSE';
@@ -571,6 +582,8 @@ export class PlayerHud implements Disposable {
     if (this.broadcastTimer !== null) window.clearTimeout(this.broadcastTimer);
     for (const unsub of this.unsubs) unsub();
     this.fadeCurtain.remove();
+    this.perceptionTint.remove();
+    this.shieldRim.remove();
     this.reticle.remove();
     this.promptEl.remove();
     this.staminaWrap.remove();
