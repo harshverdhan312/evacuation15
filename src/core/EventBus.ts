@@ -1,4 +1,5 @@
 import type {
+  AbilitySnapshot,
   AppState,
   InteractableState,
   InventorySlotEntry,
@@ -23,6 +24,13 @@ export interface GameEventMap {
   };
   'player:landed': { impactSpeed: number; surface: SurfaceType };
   'player:staminaChanged': { stamina: number; exhausted: boolean };
+  'player:healthChanged': { health: number; damaged: boolean };
+  'player:detectionChanged': { level01: number; spotted: boolean };
+  'ability:stateChanged': AbilitySnapshot;
+  'ability:pulseFired': { origin: [number, number, number]; direction: [number, number, number] };
+  'episode:endingChosen': { choice: 'seal' | 'broadcast' | 'override' };
+  'episode:complete': { choice: 'seal' | 'broadcast' | 'override' };
+  'chapter:jump': { chapterId: string };
   'player:flashlightChanged': { on: boolean; available: boolean };
   'interaction:focusChanged': InteractableState | null;
   'inventory:changed': {

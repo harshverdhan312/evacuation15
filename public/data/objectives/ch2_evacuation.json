@@ -1,0 +1,19 @@
+[
+  {
+    "id": "ch2_radio",
+    "titleKey": "obj.ch2_radio.title",
+    "completionFlag": "ch2.radio_checked"
+  },
+  {
+    "id": "ch2_marcus",
+    "titleKey": "obj.ch2_marcus.title",
+    "prerequisiteFlag": "ch2.radio_checked",
+    "completionFlag": "ch2.marcus_met"
+  },
+  {
+    "id": "ch2_exit_gate",
+    "titleKey": "obj.ch2_exit_gate.title",
+    "prerequisiteFlag": "ch2.marcus_met",
+    "completionFlag": "ch2.exited_to_ch3"
+  }
+]

@@ -62,5 +62,37 @@
     "category": "lore",
     "maxStack": 1,
     "useKeyring": true
+  },
+  "trauma_kit": {
+    "id": "trauma_kit",
+    "nameKey": "item.trauma_kit.name",
+    "descKey": "item.trauma_kit.desc",
+    "category": "consumable",
+    "maxStack": 2,
+    "useKeyring": false
+  },
+  "yard_pass": {
+    "id": "yard_pass",
+    "nameKey": "item.yard_pass.name",
+    "descKey": "item.yard_pass.desc",
+    "category": "quest",
+    "maxStack": 1,
+    "useKeyring": true
+  },
+  "metro_keycard": {
+    "id": "metro_keycard",
+    "nameKey": "item.metro_keycard.name",
+    "descKey": "item.metro_keycard.desc",
+    "category": "quest",
+    "maxStack": 1,
+    "useKeyring": true
+  },
+  "resonance_shard": {
+    "id": "resonance_shard",
+    "nameKey": "item.resonance_shard.name",
+    "descKey": "item.resonance_shard.desc",
+    "category": "lore",
+    "maxStack": 3,
+    "useKeyring": true
   }
 }

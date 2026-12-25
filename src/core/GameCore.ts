@@ -27,12 +27,25 @@ import {
 import { AlderwoodStreetScene } from '@/scenes/AlderwoodStreetScene';
 import { Apartment4BScene } from '@/scenes/Apartment4BScene';
 import { BuildingInteriorScene } from '@/scenes/BuildingInteriorScene';
+import { Ch2EvacuationScene } from '@/scenes/Ch2EvacuationScene';
 import type { ErrorOverlay } from '@/ui/ErrorOverlay';
 import { MenuShell } from '@/ui/MenuShell';
 import { PlayerHud } from '@/ui/PlayerHud';
 
-type ActiveCellId = 'cell_apt_4b' | 'cell_bldg_interior' | 'cell_alderwood_street';
-type ActiveScene = Apartment4BScene | BuildingInteriorScene | AlderwoodStreetScene;
+type ActiveCellId =
+  | 'cell_apt_4b'
+  | 'cell_bldg_interior'
+  | 'cell_alderwood_street'
+  | 'cell_ch2_evacuation'
+  | 'cell_ch3_first_contact'
+  | 'cell_ch4_discovery'
+  | 'cell_ch5_transformation'
+  | 'cell_ch6_truth';
+type ActiveScene =
+  | Apartment4BScene
+  | BuildingInteriorScene
+  | AlderwoodStreetScene
+  | Ch2EvacuationScene;
 
 interface I18nTable {
   [key: string]: string;
@@ -62,6 +75,7 @@ export class GameCore implements Disposable {
   private aptScene: Apartment4BScene | null = null;
   private bldgScene: BuildingInteriorScene | null = null;
   private streetScene: AlderwoodStreetScene | null = null;
+  private ch2Scene: Ch2EvacuationScene | null = null;
   private player: PlayerController | null = null;
   private hud: PlayerHud | null = null;
   private menu: MenuShell | null = null;
@@ -72,6 +86,7 @@ export class GameCore implements Disposable {
   private aptObjectives: ObjectiveDefinition[] = [];
   private bldgObjectives: ObjectiveDefinition[] = [];
   private streetObjectives: ObjectiveDefinition[] = [];
+  private ch2Objectives: ObjectiveDefinition[] = [];
 
   private readonly errorOverlay: ErrorOverlay;
   private readonly uiRoot: HTMLElement;
@@ -196,6 +211,18 @@ export class GameCore implements Disposable {
           this.menu?.showMainMenu();
         }
       }),
+      this.bus.on('chapter:jump', ({ chapterId }) => {
+        this.audio.unlock();
+        this.endCardActive = false;
+        this.startedPlaying = true;
+        this.hud?.closeModals();
+        this.menu?.hideAll();
+        if (chapterId === 'ch2') {
+          this.ensureStarterGear();
+          this.transitionToCh2();
+        }
+        this.input.requestPointerLock();
+      }),
       this.bus.on('prologue:complete', () => {
         this.endCardActive = true;
         this.input.exitPointerLock();
@@ -290,7 +317,8 @@ export class GameCore implements Disposable {
   private get currentScene(): ActiveScene | null {
     if (this.activeCellId === 'cell_apt_4b') return this.aptScene;
     if (this.activeCellId === 'cell_bldg_interior') return this.bldgScene;
-    return this.streetScene;
+    if (this.activeCellId === 'cell_alderwood_street') return this.streetScene;
+    return this.ch2Scene;
   }
 
   get appState(): AppState {
@@ -302,7 +330,7 @@ export class GameCore implements Disposable {
     this.menu = new MenuShell(this.uiRoot, this.bus, this.settings);
     this.menu.setLoadingProgress(0.18, 'Loading localization & schemas…');
 
-    const [i18nData, itemCatalog, aptDefs, bldgDefs, streetDefs] = await Promise.all([
+    const [i18nData, itemCatalog, aptDefs, bldgDefs, streetDefs, ch2Defs] = await Promise.all([
       this.assets.loadJson<I18nTable>('/data/i18n/en.json').catch(() => ({})),
       this.assets
         .loadJson<Record<string, ItemDefinition>>('/data/items/items.json')
@@ -316,6 +344,9 @@ export class GameCore implements Disposable {
       this.assets
         .loadJson<ObjectiveDefinition[]>('/data/objectives/prologue_street.json')
         .catch(() => []),
+      this.assets
+        .loadJson<ObjectiveDefinition[]>('/data/objectives/ch2_evacuation.json')
+        .catch(() => []),
       PhysicsWorld.ensureInitialized(),
     ]);
     this.menu.setLoadingProgress(0.55, 'Building Port Halcyon…');
@@ -324,6 +355,7 @@ export class GameCore implements Disposable {
     this.aptObjectives = aptDefs;
     this.bldgObjectives = bldgDefs;
     this.streetObjectives = streetDefs;
+    this.ch2Objectives = ch2Defs;
     this.inventory.loadCatalog(itemCatalog);
     this.objectives.setTranslator((k) => this.t(k, k));
     this.objectives.loadDefinitions(this.aptObjectives);
@@ -389,13 +421,27 @@ export class GameCore implements Disposable {
     this.loop.start();
   }
 
-  private mountApartmentCell(): void {
-    if (!this.physics || !this.interaction) return;
-    this.interaction.clear();
+  private ensureStarterGear(): void {
+    if (!this.inventory.hasItem('flashlight')) this.inventory.addItem('flashlight', 1);
+    if (!this.inventory.hasItem('phone')) this.inventory.addItem('phone', 1);
+    if (!this.inventory.hasItem('apt_keys')) this.inventory.addItem('apt_keys', 1);
+  }
+
+  private disposeAllScenes(): void {
+    this.aptScene?.dispose();
+    this.aptScene = null;
     this.bldgScene?.dispose();
     this.bldgScene = null;
     this.streetScene?.dispose();
     this.streetScene = null;
+    this.ch2Scene?.dispose();
+    this.ch2Scene = null;
+  }
+
+  private mountApartmentCell(): void {
+    if (!this.physics || !this.interaction) return;
+    this.interaction.clear();
+    this.disposeAllScenes();
     this.activeCellId = 'cell_apt_4b';
     this.objectives.loadDefinitions(this.aptObjectives);
     this.aptScene = new Apartment4BScene({
@@ -420,10 +466,7 @@ export class GameCore implements Disposable {
   private mountBuildingCell(): void {
     if (!this.physics || !this.interaction) return;
     this.interaction.clear();
-    this.aptScene?.dispose();
-    this.aptScene = null;
-    this.streetScene?.dispose();
-    this.streetScene = null;
+    this.disposeAllScenes();
     this.activeCellId = 'cell_bldg_interior';
     this.objectives.loadDefinitions(this.bldgObjectives);
     this.bldgScene = new BuildingInteriorScene({
@@ -453,10 +496,7 @@ export class GameCore implements Disposable {
   private mountStreetCell(): void {
     if (!this.physics || !this.interaction) return;
     this.interaction.clear();
-    this.aptScene?.dispose();
-    this.aptScene = null;
-    this.bldgScene?.dispose();
-    this.bldgScene = null;
+    this.disposeAllScenes();
     this.activeCellId = 'cell_alderwood_street';
     this.objectives.loadDefinitions(this.streetObjectives);
     this.streetScene = new AlderwoodStreetScene({
@@ -476,6 +516,60 @@ export class GameCore implements Disposable {
     this.audio.setSirensKilled(false);
     this.audio.setExteriorOpenness(1.0);
     this.audio.setTension(0.75);
+  }
+
+  private mountCh2Cell(): void {
+    if (!this.physics || !this.interaction) return;
+    this.interaction.clear();
+    this.disposeAllScenes();
+    this.activeCellId = 'cell_ch2_evacuation';
+    this.objectives.loadDefinitions(this.ch2Objectives);
+    this.ch2Scene = new Ch2EvacuationScene({
+      assets: this.assets,
+      physics: this.physics,
+      interaction: this.interaction,
+      inventory: this.inventory,
+      narrative: this.narrative,
+      audio: this.audio,
+      bus: this.bus,
+      initialPreset: this.settings.presetConfig,
+      t: (k) => this.t(k, k),
+      onAutoCheckpoint: (id) => {
+        void this.saveCheckpoint(id);
+      },
+      onComplete: () => {
+        this.narrative.showSubtitle(
+          'Chapter 2 complete — proceeding to Chapter 3: First Contact!',
+          4.0,
+          'SYSTEM'
+        );
+      },
+    });
+    this.audio.setSirensKilled(false);
+    this.audio.setSirenWarble(false);
+    this.audio.setExteriorOpenness(0.85);
+    this.audio.setTension(0.58);
+  }
+
+  private transitionToCh2(): void {
+    if (this.transitioning || this.activeCellId === 'cell_ch2_evacuation') return;
+    this.transitioning = true;
+    this.bus.emit('wakeup:fade', { opacity: 1.0 });
+    this.narrative.playSequence([
+      {
+        waitSec: 0.4,
+        run: () => {
+          this.mountCh2Cell();
+          if (this.ch2Scene && this.player) {
+            this.player.setTransform(this.ch2Scene.spawnPos, this.ch2Scene.spawnYaw, 0, false);
+          }
+          this.objectives.evaluateFlags(this.narrative.getAllFlags());
+          void this.saveCheckpoint('ch2_start');
+          this.bus.emit('wakeup:fade', { opacity: 0.0 });
+          this.transitioning = false;
+        },
+      },
+    ]);
   }
 
   private transitionToStreet(): void {
@@ -621,7 +715,9 @@ export class GameCore implements Disposable {
       return false;
     }
 
-    if (snap.cellId === 'cell_alderwood_street' && this.activeCellId !== 'cell_alderwood_street') {
+    if (snap.cellId === 'cell_ch2_evacuation' && this.activeCellId !== 'cell_ch2_evacuation') {
+      this.mountCh2Cell();
+    } else if (snap.cellId === 'cell_alderwood_street' && this.activeCellId !== 'cell_alderwood_street') {
       this.mountStreetCell();
     } else if (snap.cellId === 'cell_bldg_interior' && this.activeCellId !== 'cell_bldg_interior') {
       this.mountBuildingCell();
@@ -835,9 +931,7 @@ export class GameCore implements Disposable {
     this.shellEl?.remove();
     for (const unsub of this.unsubs) unsub();
     this.player?.dispose();
-    this.aptScene?.dispose();
-    this.bldgScene?.dispose();
-    this.streetScene?.dispose();
+    this.disposeAllScenes();
     this.physics?.dispose();
     this.audio.dispose();
     this.input.dispose();

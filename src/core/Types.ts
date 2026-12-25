@@ -150,6 +150,17 @@ export interface InteractableState {
   canInteract: boolean;
 }
 
+export interface AbilitySnapshot {
+  unlocked: boolean;
+  energy: number;
+  maxEnergy: number;
+  perceptionActive: boolean;
+  shieldActive: boolean;
+  telekinesisHolding: boolean;
+  pulseCooldown: number;
+  exposure: number;
+}
+
 export interface Disposable {
   dispose(): void;
 }
