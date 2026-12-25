@@ -1,0 +1,16 @@
+{
+  "meta.title": "EVACUATION 15",
+  "meta.milestone": "Milestone 1 — Core Shell & Benchmark Harness",
+  "status.booting": "Initializing graphics engine…",
+  "status.paused": "Simulation paused",
+  "status.context_lost": "Graphics context interrupted — recovering…",
+  "status.context_restored": "Graphics context restored",
+  "error.webgl_title": "WebGL2 Unavailable",
+  "error.webgl_body": "EVACUATION 15 requires a desktop browser with WebGL2 enabled. Please update your browser or enable hardware acceleration.",
+  "error.fatal_title": "Unable to Start Engine",
+  "error.reload": "Reload Page",
+  "settings.quality": "Graphics Quality",
+  "settings.low": "Low (30 FPS Laptop)",
+  "settings.medium": "Medium (60 FPS)",
+  "settings.high": "High (Desktop)"
+}
