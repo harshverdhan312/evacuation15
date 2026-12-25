@@ -24,7 +24,7 @@ export class DebugTools {
     this.root.innerHTML = `
       <div class="debug-header">
         <span>EVAC-15 · DEV TELEMETRY</span>
-        <span class="debug-badge">M3</span>
+        <span class="debug-badge">M4</span>
       </div>
       <div class="debug-stats" data-role="stats">Collecting frames…</div>
       <div class="debug-actions">

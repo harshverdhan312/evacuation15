@@ -1,6 +1,6 @@
 {
   "meta.title": "EVACUATION 15",
-  "meta.milestone": "Milestone 3 — Interaction, Inventory, Narrative & Save Core",
+  "meta.milestone": "Milestone 4 — Apartment 4B Vertical Slice",
   "status.booting": "Initializing graphics engine…",
   "status.paused": "Simulation paused",
   "status.context_lost": "Graphics context interrupted — recovering…",
@@ -24,6 +24,29 @@
   "interact.locked_needs": "Locked — Needs",
   "interact.take": "Take",
   "interact.read": "Read",
+  "interact.use_laptop": "Watch Emergency Alert",
+  "interact.check_phone": "Check Phone",
+  "interact.toggle_tv": "Toggle TV",
+  "interact.open_balcony": "Slide Open Balcony Door",
+  "interact.close_balcony": "Slide Close Balcony Door",
+  "interact.exit_apt": "Leave Apartment 4B",
+  "interact.toggle_light": "Toggle Lamp",
+
+  "obj.apt_balcony.title": "Investigate the sirens — go to the balcony",
+  "obj.apt_laptop.title": "Check the emergency broadcast on your laptop",
+  "obj.apt_supplies.title": "Grab your phone, keys, flashlight, and 1 supply",
+  "obj.apt_exit.title": "Exit Apartment 4B toward the stairwell",
+
+  "note.evac_map.title": "DISTRICT 4 — EVACUATION ROUTING",
+  "note.evac_map.body": "PORT HALCYON CIVIL DEFENSE\n\nPrimary Route: Alderwood Ave → Ring Road NE\nDestination: Evacuation Zone E-15 (Northridge Reserve, 15 km NE)\n\nNOTE: Do NOT use residential elevators during active civil-defense alert. Use stairwell exits to street level.",
+
+  "sub.wake_1": "10:00 AM… Are those civil-defense sirens?",
+  "sub.wake_2": "Sounds like it's coming from Alderwood Ave.",
+  "sub.balcony_chopper": "What the hell is happening down there? My laptop just chimed.",
+  "sub.broadcast_done": "Evacuation Zone E-15… 15 kilometres northeast. I need my phone, keys, flashlight, and supplies.",
+  "sub.supplies_done": "That should be enough to move. Time to get out of the building.",
+  "sub.door_missing_gear": "I shouldn't walk out empty-handed — still need",
+  "sub.apt_complete": "Leaving Apt 4B… (Corridor, Maya Lin & stairwell arrive in Milestone 5!)",
 
   "item.flashlight.name": "Compact Flashlight",
   "item.flashlight.desc": "Anodized aluminum LED torch. Press [F] to toggle beam.",

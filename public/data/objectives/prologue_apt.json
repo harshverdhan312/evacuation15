@@ -1,0 +1,25 @@
+[
+  {
+    "id": "apt_balcony",
+    "titleKey": "obj.apt_balcony.title",
+    "completionFlag": "prologue.balcony_seen"
+  },
+  {
+    "id": "apt_laptop",
+    "titleKey": "obj.apt_laptop.title",
+    "prerequisiteFlag": "prologue.balcony_seen",
+    "completionFlag": "prologue.broadcast_watched"
+  },
+  {
+    "id": "apt_supplies",
+    "titleKey": "obj.apt_supplies.title",
+    "prerequisiteFlag": "prologue.broadcast_watched",
+    "completionFlag": "prologue.supplies_ready"
+  },
+  {
+    "id": "apt_exit",
+    "titleKey": "obj.apt_exit.title",
+    "prerequisiteFlag": "prologue.supplies_ready",
+    "completionFlag": "prologue.apt_exited"
+  }
+]

@@ -23,7 +23,11 @@ export class PlayerHud implements Disposable {
   private readonly lockOverlay: HTMLElement;
   private readonly inventoryOverlay: HTMLElement;
   private readonly noteOverlay: HTMLElement;
+  private readonly laptopOverlay: HTMLElement;
+  private readonly phoneOverlay: HTMLElement;
+  private readonly fadeCurtain: HTMLElement;
 
+  private readonly bus: EventBus;
   private readonly inventory: InventorySystem;
   private readonly translate: (key: string) => string;
   private readonly onCloseModal: () => void;
@@ -31,9 +35,13 @@ export class PlayerHud implements Disposable {
 
   private subtitleTimer: number | null = null;
   private toastTimer: number | null = null;
+  private broadcastTimer: number | null = null;
   private selectedItemId: string | null = null;
   private inventoryOpen = false;
   private noteOpen = false;
+  private laptopOpen = false;
+  private phoneOpen = false;
+  private broadcastCompleted = false;
 
   constructor(
     container: HTMLElement,
@@ -43,6 +51,7 @@ export class PlayerHud implements Disposable {
     onRequestLock: () => void,
     onCloseModal: () => void
   ) {
+    this.bus = bus;
     this.inventory = inventory;
     this.translate = translate;
     this.onCloseModal = onCloseModal;
@@ -73,8 +82,8 @@ export class PlayerHud implements Disposable {
     this.lockOverlay.className = 'lock-overlay';
     this.lockOverlay.innerHTML = `
       <div class="lock-card">
-        <p class="lock-eyebrow">EVACUATION 15 · M3 INTERACTION LAB</p>
-        <h2>Click to Play</h2>
+        <p class="lock-eyebrow">EVACUATION 15 · APARTMENT 4B</p>
+        <h2>Click to Enter</h2>
         <p class="lock-controls">
           <kbd>WASD</kbd> Move &nbsp;·&nbsp; <kbd>E</kbd> Interact &nbsp;·&nbsp;
           <kbd>F</kbd> Flashlight &nbsp;·&nbsp; <kbd>Tab</kbd> Backpack &nbsp;·&nbsp;
@@ -83,7 +92,7 @@ export class PlayerHud implements Disposable {
       </div>
     `;
     this.lockOverlay.addEventListener('click', () => {
-      if (!this.inventoryOpen && !this.noteOpen) {
+      if (!this.hasOpenModal) {
         onRequestLock();
       }
     });
@@ -119,6 +128,31 @@ export class PlayerHud implements Disposable {
       }
     });
 
+    this.laptopOverlay = document.createElement('div');
+    this.laptopOverlay.className = 'modal-overlay is-hidden';
+    this.laptopOverlay.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.getAttribute('data-action') === 'close-laptop') {
+        this.closeLaptop();
+      }
+    });
+
+    this.phoneOverlay = document.createElement('div');
+    this.phoneOverlay.className = 'modal-overlay is-hidden';
+    this.phoneOverlay.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.getAttribute('data-action') === 'close-phone') {
+        this.setPhoneOpen(false);
+        this.bus.emit('phone:close', {});
+        this.onCloseModal();
+      }
+    });
+
+    this.fadeCurtain = document.createElement('div');
+    this.fadeCurtain.className = 'fade-curtain';
+    this.fadeCurtain.style.opacity = '0';
+
+    container.appendChild(this.fadeCurtain);
     container.appendChild(this.reticle);
     container.appendChild(this.promptEl);
     container.appendChild(this.staminaWrap);
@@ -128,10 +162,15 @@ export class PlayerHud implements Disposable {
     container.appendChild(this.lockOverlay);
     container.appendChild(this.inventoryOverlay);
     container.appendChild(this.noteOverlay);
+    container.appendChild(this.laptopOverlay);
+    container.appendChild(this.phoneOverlay);
 
     this.unsubs.push(
+      bus.on('wakeup:fade', ({ opacity }) => {
+        this.fadeCurtain.style.opacity = String(Math.max(0, Math.min(1, opacity)));
+      }),
       bus.on('input:pointerLockChanged', ({ locked }) => {
-        const hideLock = locked || this.inventoryOpen || this.noteOpen;
+        const hideLock = locked || this.hasOpenModal;
         this.lockOverlay.classList.toggle('is-hidden', hideLock);
         this.reticle.classList.toggle('is-visible', locked);
         if (!locked) {
@@ -139,7 +178,7 @@ export class PlayerHud implements Disposable {
         }
       }),
       bus.on('interaction:focusChanged', (state) => {
-        if (!state || this.inventoryOpen || this.noteOpen) {
+        if (!state || this.hasOpenModal) {
           this.promptEl.classList.add('is-hidden');
           this.reticle.classList.remove('is-focused');
           return;
@@ -212,10 +251,26 @@ export class PlayerHud implements Disposable {
         this.setNoteOpen(true);
       }),
       bus.on('note:close', () => {
+        if (this.laptopOpen) {
+          this.closeLaptop();
+          return;
+        }
+        if (this.phoneOpen) {
+          this.setPhoneOpen(false);
+          this.bus.emit('phone:close', {});
+          this.onCloseModal();
+          return;
+        }
         if (this.noteOpen) {
           this.setNoteOpen(false);
           this.onCloseModal();
         }
+      }),
+      bus.on('laptop:open', () => {
+        this.openLaptop();
+      }),
+      bus.on('phone:open', () => {
+        this.openPhone();
       })
     );
 
@@ -227,12 +282,109 @@ export class PlayerHud implements Disposable {
   }
 
   get hasOpenModal(): boolean {
-    return this.inventoryOpen || this.noteOpen;
+    return (
+      this.inventoryOpen || this.noteOpen || this.laptopOpen || this.phoneOpen
+    );
   }
 
   closeModals(): void {
     this.setInventoryOpen(false);
     this.setNoteOpen(false);
+    if (this.laptopOpen) {
+      this.closeLaptop();
+    }
+    this.setPhoneOpen(false);
+  }
+
+  private openLaptop(): void {
+    this.laptopOpen = true;
+    this.broadcastCompleted = true;
+    this.laptopOverlay.classList.remove('is-hidden');
+    this.lockOverlay.classList.add('is-hidden');
+    this.reticle.classList.remove('is-visible');
+    this.promptEl.classList.add('is-hidden');
+
+    this.laptopOverlay.innerHTML = `
+      <div class="laptop-card" role="dialog" aria-label="Emergency Government Broadcast">
+        <div class="laptop-chrome">
+          <span>● PORT HALCYON CIVIL DEFENSE — EMERGENCY STREAM</span>
+          <span class="laptop-live">LIVE · 10:08 AM</span>
+        </div>
+        <div class="laptop-screen">
+          <div class="broadcast-bars" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <p class="broadcast-speaker">ELENA VANCE · CIVIL DEFENSE OPERATIONS</p>
+          <p class="broadcast-line" data-role="bline">
+            “This is an urgent Port Halcyon civil-defense directive. At 09:41 hours, regional telemetry detected unidentified extraterrestrial objects entering low atmosphere.”
+          </p>
+          <p class="broadcast-line broadcast-accent">
+            “All residents of District 4 are ordered to evacuate immediately to <strong>Evacuation Zone E-15</strong>, located <strong>15 kilometres northeast</strong> along Ring Road.”
+          </p>
+          <p class="broadcast-line broadcast-glitch" data-role="bglitch">
+            “Take keys, portable light, water, and identification. Do NOT use residential elevators. Remain calm—”
+          </p>
+        </div>
+        <div class="laptop-footer">
+          <span class="laptop-status" data-role="bstatus">Signal quality degrading…</span>
+          <button type="button" class="btn-amber" data-action="close-laptop">Close &amp; Gather Supplies [E]</button>
+        </div>
+      </div>
+    `;
+
+    if (this.broadcastTimer !== null) window.clearTimeout(this.broadcastTimer);
+    this.broadcastTimer = window.setTimeout(() => {
+      const status = this.laptopOverlay.querySelector('[data-role="bstatus"]');
+      const glitch = this.laptopOverlay.querySelector('[data-role="bglitch"]');
+      if (status) status.textContent = '⚠ [SIGNAL INTERFERENCE DETECTED — 0.4s HARMONIC SPIKE]';
+      if (glitch) glitch.classList.add('is-glitched');
+    }, 2400);
+  }
+
+  private closeLaptop(): void {
+    if (this.broadcastTimer !== null) {
+      window.clearTimeout(this.broadcastTimer);
+      this.broadcastTimer = null;
+    }
+    this.laptopOpen = false;
+    this.laptopOverlay.classList.add('is-hidden');
+    this.bus.emit('laptop:close', { completedBroadcast: this.broadcastCompleted });
+    this.onCloseModal();
+  }
+
+  private openPhone(): void {
+    this.setPhoneOpen(true);
+    this.phoneOverlay.innerHTML = `
+      <div class="phone-card" role="dialog" aria-label="Smartphone Alerts">
+        <div class="phone-top">
+          <span>10:00 AM</span>
+          <span>18% ▮</span>
+        </div>
+        <div class="phone-alert">
+          <p class="phone-alert-tag">⚠ CIVIL DEFENSE FLASH ALERT</p>
+          <p>Evacuate District 4 immediately. Proceed to <strong>ZONE E-15 (15 km NE)</strong>. Check television or internet broadcast.</p>
+        </div>
+        <div class="phone-msg">
+          <strong>MAYA LIN (APT 4A) · 9:58 AM</strong>
+          <p>Dan are you awake?? Sirens just went crazy. Don't take the elevator—check the laptop news right now.</p>
+        </div>
+        <div class="phone-msg">
+          <strong>MOM · 9:59 AM</strong>
+          <p>Call me the second you see this. They shut down the river bridge.</p>
+        </div>
+        <button type="button" class="btn-amber phone-close" data-action="close-phone">Pocket Phone [E]</button>
+      </div>
+    `;
+  }
+
+  private setPhoneOpen(open: boolean): void {
+    this.phoneOpen = open;
+    this.phoneOverlay.classList.toggle('is-hidden', !open);
+    if (open) {
+      this.lockOverlay.classList.add('is-hidden');
+      this.reticle.classList.remove('is-visible');
+      this.promptEl.classList.add('is-hidden');
+    }
   }
 
   private setInventoryOpen(open: boolean): void {
@@ -341,7 +493,9 @@ export class PlayerHud implements Disposable {
   dispose(): void {
     if (this.subtitleTimer !== null) window.clearTimeout(this.subtitleTimer);
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
+    if (this.broadcastTimer !== null) window.clearTimeout(this.broadcastTimer);
     for (const unsub of this.unsubs) unsub();
+    this.fadeCurtain.remove();
     this.reticle.remove();
     this.promptEl.remove();
     this.staminaWrap.remove();
@@ -351,6 +505,8 @@ export class PlayerHud implements Disposable {
     this.lockOverlay.remove();
     this.inventoryOverlay.remove();
     this.noteOverlay.remove();
+    this.laptopOverlay.remove();
+    this.phoneOverlay.remove();
   }
 }
 

@@ -1,7 +1,7 @@
 import type { SaveSnapshot } from '@/core/Types';
 
 export const SAVE_SCHEMA_VERSION = 1;
-export const AUTOSAVE_SLOT_ID = 'autosave_m3';
+export const AUTOSAVE_SLOT_ID = 'autosave_apt4b';
 
 const DB_NAME = 'evacuation15_db';
 const DB_VERSION = 1;

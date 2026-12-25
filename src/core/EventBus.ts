@@ -33,6 +33,11 @@ export interface GameEventMap {
   'inventory:toggle': Record<string, never>;
   'note:open': { title: string; body: string };
   'note:close': Record<string, never>;
+  'laptop:open': Record<string, never>;
+  'laptop:close': { completedBroadcast: boolean };
+  'phone:open': Record<string, never>;
+  'phone:close': Record<string, never>;
+  'wakeup:fade': { opacity: number };
   'narrative:flagSet': { key: string; value: boolean | number | string };
   'narrative:subtitle': { speaker?: string; text: string; durationSec: number };
   'objective:updated': {

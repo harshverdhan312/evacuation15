@@ -23,7 +23,7 @@ import {
   SAVE_SCHEMA_VERSION,
   SaveManager,
 } from '@/persistence/SaveManager';
-import { GreyboxGymScene } from '@/scenes/GreyboxGymScene';
+import { Apartment4BScene } from '@/scenes/Apartment4BScene';
 import type { ErrorOverlay } from '@/ui/ErrorOverlay';
 import { PlayerHud } from '@/ui/PlayerHud';
 
@@ -50,7 +50,7 @@ export class GameCore implements Disposable {
 
   private physics: PhysicsWorld | null = null;
   private interaction: InteractionSystem | null = null;
-  private scene: GreyboxGymScene | null = null;
+  private scene: Apartment4BScene | null = null;
   private player: PlayerController | null = null;
   private hud: PlayerHud | null = null;
 
@@ -123,6 +123,29 @@ export class GameCore implements Disposable {
         this.input.exitPointerLock();
         this.setState('PAUSED');
       }),
+      this.bus.on('laptop:open', () => {
+        this.input.exitPointerLock();
+        this.setState('PAUSED');
+      }),
+      this.bus.on('laptop:close', ({ completedBroadcast }) => {
+        if (completedBroadcast && !this.narrative.hasFlag('prologue.broadcast_watched')) {
+          this.narrative.setFlag('prologue.broadcast_watched', true);
+          this.narrative.showSubtitle(
+            this.t(
+              'sub.broadcast_done',
+              'Evacuation Zone E-15… 15 km northeast. I need my phone, keys, flashlight, and supplies.'
+            ),
+            4.5,
+            'DAN'
+          );
+          this.scene?.evaluateSupplyGoal();
+          void this.saveCheckpoint('apt_broadcast_done');
+        }
+      }),
+      this.bus.on('phone:open', () => {
+        this.input.exitPointerLock();
+        this.setState('PAUSED');
+      }),
       this.bus.on('input:pointerLockChanged', ({ locked }) => {
         if (this.state === 'CONTEXT_LOST' || this.state === 'ERROR') return;
         this.setState(locked ? 'PLAYING' : 'PAUSED');
@@ -160,7 +183,7 @@ export class GameCore implements Disposable {
         .loadJson<Record<string, ItemDefinition>>('/data/items/items.json')
         .catch(() => ({})),
       this.assets
-        .loadJson<ObjectiveDefinition[]>('/data/objectives/m3_gym.json')
+        .loadJson<ObjectiveDefinition[]>('/data/objectives/prologue_apt.json')
         .catch(() => []),
       PhysicsWorld.ensureInitialized(),
     ]);
@@ -175,7 +198,7 @@ export class GameCore implements Disposable {
       this.physics,
       this.input
     );
-    this.scene = new GreyboxGymScene({
+    this.scene = new Apartment4BScene({
       assets: this.assets,
       physics: this.physics,
       interaction: this.interaction,
@@ -215,6 +238,7 @@ export class GameCore implements Disposable {
     const restored = await this.loadCheckpoint(true);
     if (!restored) {
       this.objectives.evaluateFlags(this.narrative.getAllFlags());
+      this.playWakeUpSequence();
     }
 
     if (import.meta.env.DEV) {
@@ -266,8 +290,8 @@ export class GameCore implements Disposable {
       schemaVersion: SAVE_SCHEMA_VERSION,
       slotId: AUTOSAVE_SLOT_ID,
       savedAtIso: new Date().toISOString(),
-      chapterId: 'm3_gym',
-      cellId: 'gym_main',
+      chapterId: 'prologue_ch1',
+      cellId: 'cell_apt_4b',
       checkpointId,
       playtimeSeconds: Math.round(this.playtimeSec),
       player: {
@@ -312,6 +336,7 @@ export class GameCore implements Disposable {
     this.inventory.restoreSnapshot(snap.inventory, snap.keyring);
     this.interaction.applyStates(snap.entityStates);
     this.narrative.restoreFlags(snap.flags);
+    this.scene?.syncFromFlags();
     this.objectives.restoreSnapshot(
       snap.objectives.active,
       snap.objectives.completed
@@ -335,13 +360,50 @@ export class GameCore implements Disposable {
     this.inventory.reset();
     this.interaction?.resetAll();
     this.narrative.reset();
+    this.scene?.resetSceneFlags();
     this.player?.setFlashlightState(false);
     this.player?.respawn();
     this.bus.emit('save:toast', { text: 'Save cleared — reset complete' });
   }
 
+  private playWakeUpSequence(): void {
+    this.bus.emit('wakeup:fade', { opacity: 1.0 });
+    this.narrative.playSequence([
+      {
+        waitSec: 0.45,
+        run: () => {
+          this.bus.emit('wakeup:fade', { opacity: 0.45 });
+          this.narrative.showSubtitle(
+            this.t('sub.wake_1', '10:00 AM… Are those civil-defense sirens?'),
+            2.6,
+            'DAN'
+          );
+        },
+      },
+      {
+        waitSec: 1.4,
+        run: () => {
+          this.bus.emit('wakeup:fade', { opacity: 0.0 });
+        },
+      },
+      {
+        waitSec: 1.5,
+        run: () => {
+          this.narrative.showSubtitle(
+            this.t('sub.wake_2', "Sounds like it's coming from Alderwood Ave."),
+            3.0,
+            'DAN'
+          );
+          this.narrative.setFlag('prologue.woke_up', true);
+        },
+      },
+    ]);
+  }
+
   private handleFixedUpdate(fixedDt: number): void {
-    this.scene?.fixedUpdate(fixedDt);
+    if (this.scene && this.player) {
+      this.scene.fixedUpdate(fixedDt, this.player.position);
+    }
     const active = this.input.isPointerLocked && !this.hud?.hasOpenModal;
     if (active) {
       this.playtimeSec += fixedDt;
@@ -436,7 +498,7 @@ export class GameCore implements Disposable {
       </div>
       <p class="m1-subtitle">${this.t(
         'meta.milestone',
-        'Milestone 3 — Interaction, Inventory, Narrative & Save Core'
+        'Milestone 4 — Apartment 4B Vertical Slice'
       )}</p>
     `;
     this.uiRoot.appendChild(shell);
