@@ -1,0 +1,272 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import * as THREE from 'three';
+import type { Disposable, SurfaceType } from '@/core/Types';
+
+/**
+ * Collision layer bitmasks matching docs/TECHNICAL_ARCHITECTURE.md.
+ */
+export const CollisionLayer = {
+  WORLD_STATIC: 1 << 0,
+  PLAYER: 1 << 1,
+  DYNAMIC_PROP: 1 << 2,
+  INTERACTABLE: 1 << 3,
+  TRIGGER: 1 << 4,
+  NPC: 1 << 5,
+} as const;
+
+export function makeCollisionGroups(
+  membership: number,
+  filter: number
+): number {
+  return ((membership & 0xffff) << 16) | (filter & 0xffff);
+}
+
+export const STATIC_WORLD_GROUPS = makeCollisionGroups(
+  CollisionLayer.WORLD_STATIC,
+  CollisionLayer.PLAYER |
+    CollisionLayer.DYNAMIC_PROP |
+    CollisionLayer.NPC |
+    CollisionLayer.INTERACTABLE
+);
+
+export const PLAYER_GROUPS = makeCollisionGroups(
+  CollisionLayer.PLAYER,
+  CollisionLayer.WORLD_STATIC |
+    CollisionLayer.DYNAMIC_PROP |
+    CollisionLayer.TRIGGER |
+    CollisionLayer.NPC
+);
+
+export const PLAYER_MOVEMENT_FILTER = makeCollisionGroups(
+  CollisionLayer.PLAYER,
+  CollisionLayer.WORLD_STATIC |
+    CollisionLayer.DYNAMIC_PROP |
+    CollisionLayer.NPC
+);
+
+export interface StaticBoxParams {
+  center: { x: number; y: number; z: number };
+  halfExtents: { x: number; y: number; z: number };
+  rotationEuler?: { x: number; y: number; z: number };
+  surface?: SurfaceType;
+  collisionGroups?: number;
+}
+
+/**
+ * Thin, deterministic wrapper over @dimforge/rapier3d-compat.
+ * Keeps surface metadata mapped by collider handle and supports optional
+ * debug wireframe geometry for DevTools inspection.
+ */
+export class PhysicsWorld implements Disposable {
+  private static initPromise: Promise<void> | null = null;
+
+  readonly world: RAPIER.World;
+  private readonly surfaces = new Map<number, SurfaceType>();
+  private readonly bodiesByScope = new Map<string, RAPIER.RigidBody[]>();
+  private readonly tempQuat = new THREE.Quaternion();
+  private readonly tempEuler = new THREE.Euler();
+
+  private debugLines: THREE.LineSegments | null = null;
+
+  static ensureInitialized(): Promise<void> {
+    if (!PhysicsWorld.initPromise) {
+      PhysicsWorld.initPromise = RAPIER.init();
+    }
+    return PhysicsWorld.initPromise;
+  }
+
+  constructor(gravityY = -20.0) {
+    this.world = new RAPIER.World({ x: 0, y: gravityY, z: 0 });
+  }
+
+  step(fixedDt: number): void {
+    this.world.timestep = fixedDt;
+    this.world.step();
+  }
+
+  addStaticBox(scope: string, params: StaticBoxParams): RAPIER.Collider {
+    const bodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(
+      params.center.x,
+      params.center.y,
+      params.center.z
+    );
+    if (params.rotationEuler) {
+      this.tempEuler.set(
+        params.rotationEuler.x,
+        params.rotationEuler.y,
+        params.rotationEuler.z,
+        'XYZ'
+      );
+      this.tempQuat.setFromEuler(this.tempEuler);
+      bodyDesc.setRotation({
+        x: this.tempQuat.x,
+        y: this.tempQuat.y,
+        z: this.tempQuat.z,
+        w: this.tempQuat.w,
+      });
+    }
+
+    const body = this.world.createRigidBody(bodyDesc);
+    const colDesc = RAPIER.ColliderDesc.cuboid(
+      params.halfExtents.x,
+      params.halfExtents.y,
+      params.halfExtents.z
+    )
+      .setFriction(0.0)
+      .setRestitution(0.0)
+      .setCollisionGroups(params.collisionGroups ?? STATIC_WORLD_GROUPS);
+
+    const collider = this.world.createCollider(colDesc, body);
+    this.surfaces.set(collider.handle, params.surface ?? 'concrete');
+    this.trackBody(scope, body);
+    return collider;
+  }
+
+  createKinematicCapsuleBody(
+    position: { x: number; y: number; z: number },
+    halfHeight: number,
+    radius: number,
+    collisionGroups: number
+  ): { body: RAPIER.RigidBody; collider: RAPIER.Collider } {
+    const bodyDesc = RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(
+      position.x,
+      position.y,
+      position.z
+    );
+    const body = this.world.createRigidBody(bodyDesc);
+    const colDesc = RAPIER.ColliderDesc.capsule(halfHeight, radius)
+      .setFriction(0.0)
+      .setRestitution(0.0)
+      .setCollisionGroups(collisionGroups);
+    const collider = this.world.createCollider(colDesc, body);
+    return { body, collider };
+  }
+
+  createCharacterController(offset = 0.02): RAPIER.KinematicCharacterController {
+    return this.world.createCharacterController(offset);
+  }
+
+  removeCharacterController(
+    controller: RAPIER.KinematicCharacterController
+  ): void {
+    this.world.removeCharacterController(controller);
+  }
+
+  castRayDown(
+    origin: { x: number; y: number; z: number },
+    maxDistance: number,
+    excludeCollider?: RAPIER.Collider
+  ): { toi: number; surface: SurfaceType } | null {
+    const ray = new RAPIER.Ray(origin, { x: 0, y: -1, z: 0 });
+    const hit = this.world.castRay(
+      ray,
+      maxDistance,
+      true,
+      undefined,
+      PLAYER_MOVEMENT_FILTER,
+      excludeCollider
+    );
+    if (!hit) return null;
+    const surface = this.surfaces.get(hit.collider.handle) ?? 'concrete';
+    return { toi: hit.timeOfImpact, surface };
+  }
+
+  /**
+   * Checks upward clearance using a capsule shapecast so crouching players
+   * cannot uncrouch through low ceilings, vents, or desks.
+   */
+  hasUpwardClearance(
+    center: { x: number; y: number; z: number },
+    halfHeight: number,
+    radius: number,
+    travelUp: number,
+    excludeCollider: RAPIER.Collider
+  ): boolean {
+    if (travelUp <= 0) return true;
+    const shape = new RAPIER.Capsule(halfHeight, Math.max(0.05, radius - 0.03));
+    const hit = this.world.castShape(
+      center,
+      { x: 0, y: 0, z: 0, w: 1 },
+      { x: 0, y: 1, z: 0 },
+      shape,
+      0.01,
+      travelUp,
+      true,
+      undefined,
+      PLAYER_MOVEMENT_FILTER,
+      excludeCollider
+    );
+    return hit === null;
+  }
+
+  getSurface(colliderHandle: number): SurfaceType {
+    return this.surfaces.get(colliderHandle) ?? 'concrete';
+  }
+
+  disposeScope(scope: string): void {
+    const bodies = this.bodiesByScope.get(scope);
+    if (!bodies) return;
+    for (const body of bodies) {
+      const count = body.numColliders();
+      for (let i = 0; i < count; i++) {
+        this.surfaces.delete(body.collider(i).handle);
+      }
+      this.world.removeRigidBody(body);
+    }
+    this.bodiesByScope.delete(scope);
+  }
+
+  /**
+   * Updates or creates a Three.js wireframe visualization of all Rapier colliders.
+   */
+  syncDebugWireframe(scene: THREE.Scene, visible: boolean): void {
+    if (!visible) {
+      if (this.debugLines) {
+        this.debugLines.visible = false;
+      }
+      return;
+    }
+
+    const buffers = this.world.debugRender();
+    if (!this.debugLines) {
+      const geom = new THREE.BufferGeometry();
+      const mat = new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.72,
+      });
+      this.debugLines = new THREE.LineSegments(geom, mat);
+      this.debugLines.frustumCulled = false;
+      scene.add(this.debugLines);
+    }
+
+    this.debugLines.visible = true;
+    const geom = this.debugLines.geometry;
+    geom.setAttribute(
+      'position',
+      new THREE.BufferAttribute(buffers.vertices, 3)
+    );
+    geom.setAttribute('color', new THREE.BufferAttribute(buffers.colors, 4));
+  }
+
+  private trackBody(scope: string, body: RAPIER.RigidBody): void {
+    let bucket = this.bodiesByScope.get(scope);
+    if (!bucket) {
+      bucket = [];
+      this.bodiesByScope.set(scope, bucket);
+    }
+    bucket.push(body);
+  }
+
+  dispose(): void {
+    if (this.debugLines) {
+      this.debugLines.removeFromParent();
+      this.debugLines.geometry.dispose();
+      (this.debugLines.material as THREE.Material).dispose();
+      this.debugLines = null;
+    }
+    this.surfaces.clear();
+    this.bodiesByScope.clear();
+    this.world.free();
+  }
+}

@@ -157,10 +157,124 @@ body,
   color: var(--accent-amber);
 }
 
-.debug-actions button[data-action='lose-ctx'] {
+.debug-actions button.span-2 {
+  grid-column: span 2;
+}
+
+.debug-actions button.span-3 {
   grid-column: span 3;
+}
+
+.debug-actions button.danger-btn {
   border-color: rgba(216, 58, 46, 0.55);
   color: #f3a19b;
+}
+
+.debug-divider {
+  height: 1px;
+  margin: 5px 0;
+  background: var(--border-subtle);
+}
+
+.hud-reticle {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 999px;
+  background: rgba(232, 238, 242, 0.65);
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.hud-reticle.is-visible {
+  opacity: 1;
+}
+
+.hud-stamina {
+  position: fixed;
+  left: 50%;
+  bottom: 34px;
+  width: 190px;
+  height: 4px;
+  transform: translateX(-50%);
+  background: rgba(14, 18, 24, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  transition: opacity 0.25s ease;
+}
+
+.hud-stamina.is-hidden {
+  opacity: 0;
+}
+
+.hud-stamina-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--accent-amber);
+  transition: width 0.08s linear, background-color 0.2s ease;
+}
+
+.hud-stamina-fill.is-exhausted {
+  background: var(--accent-danger);
+}
+
+.lock-overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(12, 17, 24, 0.34);
+  backdrop-filter: blur(2px);
+  pointer-events: auto;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.lock-overlay.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lock-card {
+  padding: 24px 30px;
+  text-align: center;
+  background: var(--surface-glass);
+  border: 1px solid var(--border-subtle);
+  border-top: 2px solid var(--accent-amber);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+
+.lock-eyebrow {
+  margin: 0 0 8px;
+  font-size: 0.7rem;
+  letter-spacing: 0.18em;
+  color: var(--accent-amber);
+}
+
+.lock-card h2 {
+  margin: 0 0 12px;
+  font-size: 1.45rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.lock-controls {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.7;
+}
+
+.lock-controls kbd {
+  padding: 2px 6px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-subtle);
 }
 
 #error-root {

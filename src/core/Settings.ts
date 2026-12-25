@@ -131,6 +131,41 @@ export class Settings {
   setFov(fov: number): void {
     this.data = { ...this.data, fov: clamp(fov, 55, 80) };
     this.saveBootHints();
+    this.bus.emit('settings:updated', {});
+  }
+
+  setReducedMotion(enabled: boolean): void {
+    if (this.data.reducedMotion === enabled) return;
+    this.data = { ...this.data, reducedMotion: enabled };
+    this.saveBootHints();
+    this.bus.emit('settings:updated', {});
+  }
+
+  setToggleCrouch(enabled: boolean): void {
+    if (this.data.toggleCrouch === enabled) return;
+    this.data = { ...this.data, toggleCrouch: enabled };
+    this.saveBootHints();
+    this.bus.emit('settings:updated', {});
+  }
+
+  setToggleSprint(enabled: boolean): void {
+    if (this.data.toggleSprint === enabled) return;
+    this.data = { ...this.data, toggleSprint: enabled };
+    this.saveBootHints();
+    this.bus.emit('settings:updated', {});
+  }
+
+  setMouseSensitivity(sensitivity: number): void {
+    this.data = { ...this.data, mouseSensitivity: clamp(sensitivity, 0.2, 3.0) };
+    this.saveBootHints();
+    this.bus.emit('settings:updated', {});
+  }
+
+  setInvertY(invert: boolean): void {
+    if (this.data.invertY === invert) return;
+    this.data = { ...this.data, invertY: invert };
+    this.saveBootHints();
+    this.bus.emit('settings:updated', {});
   }
 
   private loadBootHints(recommendedPreset: QualityPreset): GameSettingsData {

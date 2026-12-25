@@ -24,14 +24,17 @@ export class DebugTools {
     this.root.innerHTML = `
       <div class="debug-header">
         <span>EVAC-15 · DEV TELEMETRY</span>
-        <span class="debug-badge">M1</span>
+        <span class="debug-badge">M2</span>
       </div>
       <div class="debug-stats" data-role="stats">Collecting frames…</div>
       <div class="debug-actions">
         <button type="button" data-preset="low">Low</button>
         <button type="button" data-preset="medium">Med</button>
         <button type="button" data-preset="high">High</button>
-        <button type="button" data-action="lose-ctx" title="Simulate WebGL context loss and automatic recovery">Test Ctx Loss</button>
+        <button type="button" data-action="colliders" class="span-2">Colliders</button>
+        <button type="button" data-action="reset">Reset</button>
+        <button type="button" data-action="motion" class="span-3">Reduced Motion: Off</button>
+        <button type="button" data-action="lose-ctx" class="span-3 danger-btn" title="Simulate WebGL context loss and automatic recovery">Test Ctx Loss</button>
       </div>
     `;
 
@@ -40,6 +43,7 @@ export class DebugTools {
     this.statsEl = stats as HTMLElement;
 
     this.root.addEventListener('click', (e) => {
+      e.stopPropagation();
       const target = e.target as HTMLElement | null;
       if (!target) return;
       const preset = target.getAttribute('data-preset') as QualityPreset | null;
@@ -48,7 +52,17 @@ export class DebugTools {
         this.syncPresetButtons();
         return;
       }
-      if (target.getAttribute('data-action') === 'lose-ctx') {
+      const action = target.getAttribute('data-action');
+      if (action === 'colliders') {
+        this.bus.emit('debug:toggleColliders', {});
+      } else if (action === 'reset') {
+        this.bus.emit('debug:resetPlayer', {});
+      } else if (action === 'motion') {
+        const next = !this.settings.current.reducedMotion;
+        this.settings.setReducedMotion(next);
+        target.textContent = `Reduced Motion: ${next ? 'On' : 'Off'}`;
+        target.classList.toggle('is-active', next);
+      } else if (action === 'lose-ctx') {
         this.bus.emit('debug:simulateContextLoss', {});
       }
     });
@@ -64,14 +78,38 @@ export class DebugTools {
 
   private syncPresetButtons(): void {
     const active = this.settings.current.quality;
-    this.root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
-      btn.classList.toggle('is-active', btn.getAttribute('data-preset') === active);
-    });
+    this.root
+      .querySelectorAll<HTMLButtonElement>('[data-preset]')
+      .forEach((btn) => {
+        btn.classList.toggle(
+          'is-active',
+          btn.getAttribute('data-preset') === active
+        );
+      });
   }
 
   private renderStats(s: TelemetrySnapshot): void {
     const heapLine =
       s.jsHeapMb !== null ? `${s.jsHeapMb.toFixed(1)} MB` : 'n/a';
+    const p = s.player;
+    const playerHtml = p
+      ? `
+      <div class="debug-divider"></div>
+      <div><span>Pos (m)</span><strong>${p.position[0].toFixed(1)}, ${p.position[1].toFixed(2)}, ${p.position[2].toFixed(1)}</strong></div>
+      <div><span>Speed / Gnd</span><strong>${p.speed.toFixed(1)} m/s · ${p.grounded ? 'Y' : 'Air'}</strong></div>
+      <div><span>Stance</span><strong>${p.crouched ? 'Crouch' : p.sprinting ? 'Sprint' : 'Walk'}</strong></div>
+      <div><span>Surface</span><strong>${p.surface}</strong></div>
+      <div><span>Stamina</span><strong>${p.stamina.toFixed(0)}%</strong></div>
+      `
+      : '';
+
+    const colBtn = this.root.querySelector<HTMLButtonElement>(
+      '[data-action="colliders"]'
+    );
+    if (colBtn && p) {
+      colBtn.classList.toggle('is-active', p.colliderDebug);
+    }
+
     this.statsEl.innerHTML = `
       <div><span>FPS</span><strong>${s.fps.toFixed(1)}</strong></div>
       <div><span>Frame avg / p95</span><strong>${s.frameTimeMs.toFixed(1)} / ${s.frameTimeP95Ms.toFixed(1)} ms</strong></div>
@@ -82,6 +120,7 @@ export class DebugTools {
       <div><span>Buffer / DPR</span><strong>${s.renderWidth}×${s.renderHeight} (${s.pixelRatio.toFixed(2)})</strong></div>
       <div><span>JS Heap</span><strong>${heapLine}</strong></div>
       <div><span>State</span><strong>${s.appState}</strong></div>
+      ${playerHtml}
     `;
   }
 

@@ -13,11 +13,12 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
-    chunkSizeWarningLimit: 700,
+    chunkSizeWarningLimit: 2600,
     rollupOptions: {
       output: {
         manualChunks: {
           three: ['three'],
+          rapier: ['@dimforge/rapier3d-compat'],
         },
       },
     },

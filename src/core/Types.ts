@@ -52,6 +52,27 @@ export interface CapabilityReport {
   deviceMemoryGb: number | null;
 }
 
+export type SurfaceType =
+  | 'concrete'
+  | 'wood'
+  | 'tile'
+  | 'carpet'
+  | 'metal_grate'
+  | 'asphalt'
+  | 'water';
+
+export interface PlayerTelemetry {
+  position: [number, number, number];
+  speed: number;
+  grounded: boolean;
+  crouched: boolean;
+  sprinting: boolean;
+  stamina: number;
+  surface: SurfaceType;
+  pointerLocked: boolean;
+  colliderDebug: boolean;
+}
+
 export interface TelemetrySnapshot {
   fps: number;
   frameTimeMs: number;
@@ -67,6 +88,7 @@ export interface TelemetrySnapshot {
   renderHeight: number;
   appState: AppState;
   quality: QualityPreset;
+  player?: PlayerTelemetry;
 }
 
 export interface Disposable {

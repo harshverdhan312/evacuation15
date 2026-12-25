@@ -1,13 +1,30 @@
-import type { AppState, QualityPreset, TelemetrySnapshot } from './Types';
+import type {
+  AppState,
+  QualityPreset,
+  SurfaceType,
+  TelemetrySnapshot,
+} from './Types';
 
 export interface GameEventMap {
   'app:stateChanged': { prev: AppState; next: AppState };
   'settings:qualityChanged': { preset: QualityPreset; resolutionScale: number };
+  'settings:updated': Record<string, never>;
   'renderer:contextLost': { timestamp: number };
   'renderer:contextRestored': { timestamp: number };
   'renderer:resized': { width: number; height: number; dpr: number };
+  'input:pointerLockChanged': { locked: boolean };
+  'player:footstep': {
+    surface: SurfaceType;
+    intensity: number;
+    isCrouched: boolean;
+    position: [number, number, number];
+  };
+  'player:landed': { impactSpeed: number; surface: SurfaceType };
+  'player:staminaChanged': { stamina: number; exhausted: boolean };
   'debug:telemetry': TelemetrySnapshot;
   'debug:simulateContextLoss': Record<string, never>;
+  'debug:toggleColliders': Record<string, never>;
+  'debug:resetPlayer': Record<string, never>;
   'error:fatal': { title: string; message: string; recoverable: boolean };
 }
 
