@@ -1,6 +1,6 @@
 {
   "meta.title": "EVACUATION 15",
-  "meta.milestone": "Milestone 5 — Building Interior, Audio & Cell Streaming",
+  "meta.milestone": "Milestone 6 — Alderwood Ave & Directive Cliffhanger",
   "status.booting": "Initializing graphics engine…",
   "status.paused": "Simulation paused",
   "status.context_lost": "Graphics context interrupted — recovering…",
@@ -42,6 +42,14 @@
   "sub.elevator_dead": "Dead. Maintenance shut it down — have to take the stairs.",
   "sub.lobby_arrival": "Lobby. Sounds like absolute chaos outside.",
   "sub.street_tease": "Alderwood Avenue street slice, civilians & spacecraft cliffhanger arrive in Milestone 6!",
+  "obj.street_barricade.title": "Head down Alderwood Avenue toward the police barricade",
+  "sub.officer_street": "Keep moving northeast toward Ring Road! Do NOT stop by the stalled cars!",
+  "sub.cliff_sky": "Hold up — everybody stop. Look at the sky!",
+  "sub.cliff_radio": "…all units, stay off the ridge… it's not a weather balloon— it found—",
+  "end.eyebrow": "END OF PROLOGUE",
+  "end.title": "EVACUATION 15",
+  "end.subtitle": "Zone E-15 lies 15 kilometres northeast. The invasion has begun.",
+  "end.replay": "Replay Prologue",
 
   "obj.apt_balcony.title": "Investigate the sirens — go to the balcony",
   "obj.apt_laptop.title": "Check the emergency broadcast on your laptop",

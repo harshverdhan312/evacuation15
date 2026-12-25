@@ -1,0 +1,7 @@
+[
+  {
+    "id": "street_barricade",
+    "titleKey": "obj.street_barricade.title",
+    "completionFlag": "prologue.cliffhanger_done"
+  }
+]

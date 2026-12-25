@@ -25,6 +25,7 @@ export class PlayerHud implements Disposable {
   private readonly noteOverlay: HTMLElement;
   private readonly laptopOverlay: HTMLElement;
   private readonly phoneOverlay: HTMLElement;
+  private readonly endOverlay: HTMLElement;
   private readonly fadeCurtain: HTMLElement;
 
   private readonly bus: EventBus;
@@ -41,6 +42,7 @@ export class PlayerHud implements Disposable {
   private noteOpen = false;
   private laptopOpen = false;
   private phoneOpen = false;
+  private endCardOpen = false;
   private broadcastCompleted = false;
 
   constructor(
@@ -148,6 +150,27 @@ export class PlayerHud implements Disposable {
       }
     });
 
+    this.endOverlay = document.createElement('div');
+    this.endOverlay.className = 'end-overlay is-hidden';
+    this.endOverlay.innerHTML = `
+      <div class="end-card" role="dialog" aria-label="End of Prologue">
+        <p class="end-eyebrow">${escapeHtml(this.translate('end.eyebrow'))}</p>
+        <h1 class="end-title">${escapeHtml(this.translate('end.title'))}</h1>
+        <p class="end-sub">${escapeHtml(this.translate('end.subtitle'))}</p>
+        <button type="button" class="btn-amber" data-action="replay-prologue">${escapeHtml(
+          this.translate('end.replay')
+        )}</button>
+      </div>
+    `;
+    this.endOverlay.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.getAttribute('data-action') === 'replay-prologue') {
+        this.endCardOpen = false;
+        this.endOverlay.classList.add('is-hidden');
+        this.bus.emit('prologue:replay', {});
+      }
+    });
+
     this.fadeCurtain = document.createElement('div');
     this.fadeCurtain.className = 'fade-curtain';
     this.fadeCurtain.style.opacity = '0';
@@ -164,6 +187,7 @@ export class PlayerHud implements Disposable {
     container.appendChild(this.noteOverlay);
     container.appendChild(this.laptopOverlay);
     container.appendChild(this.phoneOverlay);
+    container.appendChild(this.endOverlay);
 
     this.unsubs.push(
       bus.on('wakeup:fade', ({ opacity }) => {
@@ -271,6 +295,13 @@ export class PlayerHud implements Disposable {
       }),
       bus.on('phone:open', () => {
         this.openPhone();
+      }),
+      bus.on('prologue:complete', () => {
+        this.endCardOpen = true;
+        this.endOverlay.classList.remove('is-hidden');
+        this.lockOverlay.classList.add('is-hidden');
+        this.reticle.classList.remove('is-visible');
+        this.promptEl.classList.add('is-hidden');
       })
     );
 
@@ -283,7 +314,11 @@ export class PlayerHud implements Disposable {
 
   get hasOpenModal(): boolean {
     return (
-      this.inventoryOpen || this.noteOpen || this.laptopOpen || this.phoneOpen
+      this.inventoryOpen ||
+      this.noteOpen ||
+      this.laptopOpen ||
+      this.phoneOpen ||
+      this.endCardOpen
     );
   }
 
@@ -507,6 +542,7 @@ export class PlayerHud implements Disposable {
     this.noteOverlay.remove();
     this.laptopOverlay.remove();
     this.phoneOverlay.remove();
+    this.endOverlay.remove();
   }
 }
 

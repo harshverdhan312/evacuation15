@@ -42,6 +42,8 @@ export class AudioManager implements Disposable {
   private unlocked = false;
   private muted = false;
   private sirenPhase = 0;
+  private sirenWarble = false;
+  private sirensKilled = false;
   private tension = 0.2;
   private targetCutoff = 580;
   private currentCutoff = 580;
@@ -153,6 +155,40 @@ export class AudioManager implements Disposable {
     this.chopperActive = active;
   }
 
+  setSirenWarble(enabled: boolean): void {
+    this.sirenWarble = enabled;
+  }
+
+  setSirensKilled(killed: boolean): void {
+    this.sirensKilled = killed;
+    if (!this.ctx || !this.sirenGain || !this.droneGain) return;
+    const now = this.ctx.currentTime;
+    if (killed) {
+      this.sirenGain.gain.setTargetAtTime(0.0, now, 0.08);
+      this.droneGain.gain.setTargetAtTime(0.0, now, 0.08);
+    }
+  }
+
+  /**
+   * Massive chest-rattling resonant sub-bass pulse emitted by the Directive
+   * scout craft during the Prologue blackout cliffhanger.
+   */
+  playDirectivePulse(): void {
+    if (!this.ctx || !this.sfxGain || !this.unlocked) return;
+    const now = this.ctx.currentTime;
+    // Deep brass-like foghorn drop.
+    this.playTone(96, 36, 2.4, 'sawtooth', 0.22, this.sfxGain, now);
+    this.playTone(144, 54, 2.1, 'triangle', 0.14, this.sfxGain, now);
+    this.playNoiseHit(1.2, 160, 0.16, this.sfxGain, now);
+  }
+
+  playPowerCut(): void {
+    if (!this.ctx || !this.sfxGain || !this.unlocked) return;
+    const now = this.ctx.currentTime;
+    this.playTone(180, 28, 0.55, 'sawtooth', 0.14, this.sfxGain, now);
+    this.playNoiseHit(0.24, 900, 0.16, this.sfxGain, now);
+  }
+
   update(dt: number): void {
     if (!this.ctx || !this.unlocked || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
@@ -163,19 +199,24 @@ export class AudioManager implements Disposable {
       this.sirenFilter.frequency.setTargetAtTime(this.currentCutoff, now, 0.06);
     }
 
-    // Dual civil-defense siren wail modulation.
+    // Dual civil-defense siren wail modulation (warbles/bends during cliffhanger!).
     this.sirenPhase += dt;
     if (this.sirenOscA && this.sirenOscB && this.sirenGain) {
-      const wailA = 0.5 + 0.5 * Math.sin(this.sirenPhase * 0.92);
-      const wailB = 0.5 + 0.5 * Math.sin(this.sirenPhase * 0.67 + 1.4);
-      this.sirenOscA.frequency.setTargetAtTime(420 + wailA * 290, now, 0.05);
-      this.sirenOscB.frequency.setTargetAtTime(360 + wailB * 220, now, 0.05);
-      const baseAudible = this.currentCutoff > 1200 ? 0.095 : 0.045;
-      this.sirenGain.gain.setTargetAtTime(baseAudible, now, 0.12);
+      if (this.sirensKilled) {
+        this.sirenGain.gain.setTargetAtTime(0, now, 0.05);
+      } else {
+        const wailA = 0.5 + 0.5 * Math.sin(this.sirenPhase * (this.sirenWarble ? 3.2 : 0.92));
+        const wailB = 0.5 + 0.5 * Math.sin(this.sirenPhase * 0.67 + 1.4);
+        const drop = this.sirenWarble ? 0.68 : 1.0;
+        this.sirenOscA.frequency.setTargetAtTime((420 + wailA * 290) * drop, now, 0.05);
+        this.sirenOscB.frequency.setTargetAtTime((360 + wailB * 220) * drop, now, 0.05);
+        const baseAudible = this.currentCutoff > 1200 ? 0.095 : 0.045;
+        this.sirenGain.gain.setTargetAtTime(baseAudible, now, 0.12);
+      }
     }
 
     // Tension drone swelling quietly under music bus.
-    if (this.droneGain && this.droneOsc) {
+    if (this.droneGain && this.droneOsc && !this.sirensKilled) {
       this.droneGain.gain.setTargetAtTime(0.03 + this.tension * 0.085, now, 0.25);
       this.droneOsc.frequency.setTargetAtTime(52 + this.tension * 18, now, 0.35);
     }
