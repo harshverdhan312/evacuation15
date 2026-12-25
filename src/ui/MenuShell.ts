@@ -284,6 +284,10 @@ export class MenuShell implements Disposable {
           </div>
         </div>
         <div class="srow">
+          <label>Brightness / Exposure <strong>${Math.round(s.brightness * 100)}%</strong></label>
+          <input type="range" min="0.8" max="1.8" step="0.05" value="${s.brightness}" data-range="brightness" />
+        </div>
+        <div class="srow">
           <label>Resolution Scale <strong>${Math.round(s.resolutionScale * 100)}%</strong></label>
           <input type="range" min="0.6" max="1" step="0.05" value="${s.resolutionScale}" data-range="res" />
         </div>
@@ -448,6 +452,9 @@ export class MenuShell implements Disposable {
     const val = parseFloat(input.value);
     if (range === 'res') {
       this.settings.setResolutionScale(val);
+      this.updateRangeLabel(input, `${Math.round(val * 100)}%`);
+    } else if (range === 'brightness') {
+      this.settings.setBrightness(val);
       this.updateRangeLabel(input, `${Math.round(val * 100)}%`);
     } else if (range === 'fov') {
       this.settings.setFov(val);

@@ -119,7 +119,7 @@ export class PlayerController implements Disposable {
     this.feetZ = spawnPos[2];
 
     // Handheld flashlight attached slightly offset from camera center.
-    this.flashlightLight = new THREE.SpotLight('#fff5de', 0, 22, 0.46, 0.55, 1.5);
+    this.flashlightLight = new THREE.SpotLight('#fff6e0', 0, 28, 0.5, 0.52, 1.35);
     this.flashlightLight.position.set(0.18, -0.14, -0.05);
     this.flashlightTarget = new THREE.Object3D();
     this.flashlightTarget.position.set(0.06, -0.08, -6);
@@ -163,7 +163,7 @@ export class PlayerController implements Disposable {
     const next = on && allowed;
     if (this.flashlightOn === next) return;
     this.flashlightOn = next;
-    this.flashlightLight.intensity = next ? 9.5 : 0;
+    this.flashlightLight.intensity = next ? 14.0 : 0;
     this.bus.emit('player:flashlightChanged', { on: next, available: allowed });
   }
 

@@ -113,15 +113,15 @@ export class Ch2EvacuationScene implements Disposable {
     this.assets = deps.assets;
     this.physics = deps.physics;
 
-    // Bruised storm-amber late morning mood shift from Ch 1's cool overcast!
+    // Bright golden-haze battle afternoon — crisp daylight like classic NYC invasion scenes.
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#6f6c68');
-    this.scene.fog = new THREE.FogExp2('#6e6860', 0.011);
+    this.scene.background = new THREE.Color('#9cb3cc');
+    this.scene.fog = new THREE.FogExp2('#baa994', 0.0085);
 
-    const hemi = new THREE.HemisphereLight('#d6c7ad', '#3b332d', 0.85);
+    const hemi = new THREE.HemisphereLight('#eef4ff', '#5c4b3d', 1.28);
     this.scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight('#ffdca8', 1.5);
+    this.keyLight = new THREE.DirectionalLight('#ffe4b8', 2.35);
     this.keyLight.position.set(18, 26, -14);
     this.scene.add(this.keyLight);
 

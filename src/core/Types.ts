@@ -26,6 +26,7 @@ export interface QualityPresetConfig {
 export interface GameSettingsData {
   quality: QualityPreset;
   resolutionScale: number;
+  brightness: number;
   fov: number;
   reducedMotion: boolean;
   masterVolume: number;

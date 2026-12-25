@@ -94,15 +94,15 @@ export class AlderwoodStreetScene implements Disposable {
     this.physics = deps.physics;
 
     this.scene = new THREE.Scene();
-    this.bgColor = new THREE.Color('#778b9f');
+    this.bgColor = new THREE.Color('#8cb5dc');
     this.scene.background = this.bgColor;
-    this.fog = new THREE.FogExp2('#7c8fa3', 0.013);
+    this.fog = new THREE.FogExp2('#a6bacd', 0.0085);
     this.scene.fog = this.fog;
 
-    this.hemi = new THREE.HemisphereLight('#c9daeb', '#403c38', 0.92);
+    this.hemi = new THREE.HemisphereLight('#e4f0ff', '#524942', 1.28);
     this.scene.add(this.hemi);
 
-    this.keyLight = new THREE.DirectionalLight('#e3edf7', 1.45);
+    this.keyLight = new THREE.DirectionalLight('#fff0d1', 2.25);
     this.keyLight.position.set(16, 28, 12);
     this.scene.add(this.keyLight);
 

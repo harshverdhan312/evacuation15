@@ -76,6 +76,7 @@ export function createDefaultSettings(
   return {
     quality: recommendedPreset,
     resolutionScale: QUALITY_PRESETS[recommendedPreset].resolutionScale,
+    brightness: 1.32,
     fov: 65,
     reducedMotion: false,
     masterVolume: 0.85,
@@ -150,6 +151,14 @@ export class Settings {
       preset: this.data.quality,
       resolutionScale: clamped,
     });
+  }
+
+  setBrightness(brightness: number): void {
+    const clamped = clamp(brightness, 0.8, 1.8);
+    if (this.data.brightness === clamped) return;
+    this.data = { ...this.data, brightness: clamped };
+    this.saveBootHints();
+    this.bus.emit('settings:updated', {});
   }
 
   setFov(fov: number): void {
@@ -245,6 +254,13 @@ export class Settings {
             : QUALITY_PRESETS[quality].resolutionScale,
           0.6,
           1.0
+        ),
+        brightness: clamp(
+          typeof parsed.brightness === 'number'
+            ? parsed.brightness
+            : defaults.brightness,
+          0.8,
+          1.8
         ),
         fov: clamp(
           typeof parsed.fov === 'number' ? parsed.fov : defaults.fov,

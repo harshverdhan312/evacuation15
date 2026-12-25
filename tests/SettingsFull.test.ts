@@ -11,6 +11,7 @@ describe('Settings full controls & audio', () => {
     const settings = new Settings(bus, 'medium');
     settings.setVolume('master', 1.8);
     settings.setVolume('voice', -0.4);
+    settings.setBrightness(2.5);
     settings.setMouseSensitivity(5.0);
     settings.setFov(120);
     settings.setSubtitles(false);
@@ -21,6 +22,7 @@ describe('Settings full controls & audio', () => {
 
     expect(settings.current.masterVolume).toBe(1);
     expect(settings.current.voiceVolume).toBe(0);
+    expect(settings.current.brightness).toBe(1.8);
     expect(settings.current.mouseSensitivity).toBe(3.0);
     expect(settings.current.fov).toBe(80);
     expect(settings.current.subtitles).toBe(false);

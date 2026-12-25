@@ -129,13 +129,13 @@ export class BuildingInteriorScene implements Disposable {
     this.physics = deps.physics;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#273036');
-    this.scene.fog = new THREE.FogExp2('#273036', 0.022);
+    this.scene.background = new THREE.Color('#3b4852');
+    this.scene.fog = new THREE.FogExp2('#3b4852', 0.016);
 
-    const hemi = new THREE.HemisphereLight('#c0d2c8', '#3c3a37', 0.72);
+    const hemi = new THREE.HemisphereLight('#d6e8de', '#4a4742', 1.15);
     this.scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight('#d7e6de', 0.85);
+    this.keyLight = new THREE.DirectionalLight('#e8f2ec', 1.25);
     this.keyLight.position.set(8, 12, 6);
     this.scene.add(this.keyLight);
 

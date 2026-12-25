@@ -28,7 +28,10 @@ export class RenderManager implements Disposable {
   private readonly onContextRestoredBound = (): void =>
     this.handleContextRestored();
   private readonly unsubQuality: () => void;
+  private readonly unsubSettings: () => void;
   private readonly unsubSimLoss: () => void;
+  private envTarget: THREE.WebGLRenderTarget | null = null;
+  private defaultEnvTexture: THREE.Texture | null = null;
   private activeCamera: THREE.PerspectiveCamera | null = null;
   private contextLost = false;
   private readonly sizeVec = new THREE.Vector2();
@@ -53,11 +56,12 @@ export class RenderManager implements Disposable {
 
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = settings.current.brightness;
     this.renderer.shadowMap.enabled = preset.shadowsEnabled;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.info.autoReset = true;
 
+    this.buildProceduralSkyEnvironment();
     this.applyQualitySettings();
 
     window.addEventListener('resize', this.onResizeBound);
@@ -69,6 +73,10 @@ export class RenderManager implements Disposable {
 
     this.unsubQuality = this.bus.on('settings:qualityChanged', () => {
       this.applyQualitySettings();
+    });
+
+    this.unsubSettings = this.bus.on('settings:updated', () => {
+      this.renderer.toneMappingExposure = this.settings.current.brightness;
     });
 
     this.unsubSimLoss = this.bus.on('debug:simulateContextLoss', () => {
@@ -118,10 +126,75 @@ export class RenderManager implements Disposable {
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
     if (this.contextLost) return;
+    if (this.defaultEnvTexture && !scene.environment) {
+      scene.environment = this.defaultEnvTexture;
+      scene.environmentIntensity = 0.72;
+    }
     if (this.activeCamera !== camera) {
       this.activeCamera = camera;
     }
     this.renderer.render(scene, camera);
+  }
+
+  /**
+   * Builds a lightweight procedural sky PMREM environment map once at boot so
+   * metallic/rough PBR surfaces (cars, wet asphalt, steel, glass) catch vivid
+   * sky & horizon bounce reflections with zero runtime GPU overhead.
+   */
+  private buildProceduralSkyEnvironment(): void {
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      pmrem.compileEquirectangularShader();
+      const envScene = new THREE.Scene();
+      const skyGeom = new THREE.SphereGeometry(20, 16, 12);
+      const skyMat = new THREE.MeshBasicMaterial({
+        side: THREE.BackSide,
+        vertexColors: true,
+      });
+      const pos = skyGeom.attributes.position;
+      if (!pos) {
+        skyGeom.dispose();
+        skyMat.dispose();
+        pmrem.dispose();
+        return;
+      }
+      const colors = new Float32Array(pos.count * 3);
+      const tmp = new THREE.Color();
+      const zenith = new THREE.Color('#8ec8ff');
+      const horizon = new THREE.Color('#ffe2b8');
+      const ground = new THREE.Color('#4a433d');
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i) / 20;
+        if (y >= 0) {
+          tmp.copy(horizon).lerp(zenith, Math.pow(y, 0.65));
+        } else {
+          tmp.copy(horizon).lerp(ground, Math.min(1, Math.pow(-y, 0.55) * 1.15));
+        }
+        colors[i * 3] = tmp.r;
+        colors[i * 3 + 1] = tmp.g;
+        colors[i * 3 + 2] = tmp.b;
+      }
+      skyGeom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const dome = new THREE.Mesh(skyGeom, skyMat);
+      envScene.add(dome);
+      // Warm sun disc + cool opposite bounce panel for crisp highlights on cars & steel.
+      const sun = new THREE.Mesh(
+        new THREE.SphereGeometry(2.2, 8, 8),
+        new THREE.MeshBasicMaterial({ color: '#fff3d4' })
+      );
+      sun.position.set(10, 11, 6);
+      envScene.add(sun);
+
+      this.envTarget = pmrem.fromScene(envScene, 0.04);
+      this.defaultEnvTexture = this.envTarget.texture;
+      skyGeom.dispose();
+      skyMat.dispose();
+      sun.geometry.dispose();
+      (sun.material as THREE.Material).dispose();
+      pmrem.dispose();
+    } catch {
+      // Safe fallback on stripped WebGL2 environments.
+    }
   }
 
   getStats(): RenderMemoryStats {
@@ -163,7 +236,11 @@ export class RenderManager implements Disposable {
 
   dispose(): void {
     this.unsubQuality();
+    this.unsubSettings();
     this.unsubSimLoss();
+    this.envTarget?.dispose();
+    this.envTarget = null;
+    this.defaultEnvTexture = null;
     window.removeEventListener('resize', this.onResizeBound);
     this.canvas.removeEventListener(
       'webglcontextlost',

@@ -256,14 +256,14 @@ export class Apartment4BScene implements Disposable {
     this.physics = deps.physics;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#7f93a8');
-    this.scene.fog = new THREE.FogExp2('#8394a6', 0.011);
+    this.scene.background = new THREE.Color('#9bc0e3');
+    this.scene.fog = new THREE.FogExp2('#a6c1da', 0.0085);
 
-    // Cool overcast morning skylight vs. warm interior floor bounce.
-    const hemi = new THREE.HemisphereLight('#c8dcef', '#6b533e', 0.92);
+    // Bright morning skylight vs. warm interior floor bounce.
+    const hemi = new THREE.HemisphereLight('#deeeff', '#7d6249', 1.25);
     this.scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight('#dfe9f5', 1.55);
+    this.keyLight = new THREE.DirectionalLight('#fff2da', 2.05);
     this.keyLight.position.set(12, 22, -26);
     this.keyLight.shadow.camera.near = 2;
     this.keyLight.shadow.camera.far = 70;
