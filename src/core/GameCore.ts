@@ -243,6 +243,21 @@ export class GameCore implements Disposable {
           this.input.exitPointerLock();
           this.setState('MENU');
           this.menu?.showMainMenu();
+        } else if (action === 'clear_all_data') {
+          this.startedPlaying = false;
+          this.endCardActive = false;
+          this.hud?.closeModals();
+          this.input.exitPointerLock();
+          this.settings.resetAllData();
+          void this.clearCheckpointAndReset(false).then(() => {
+            this.menu?.setHasSave(false);
+            this.menu?.setUnlockedChapter(1);
+            this.setState('MENU');
+            this.menu?.showMainMenu();
+            this.bus.emit('save:toast', {
+              text: 'All game data cleared — ready for a fresh start',
+            });
+          });
         }
       }),
       this.bus.on('chapter:jump', ({ chapterId }) => {
@@ -1135,9 +1150,12 @@ export class GameCore implements Disposable {
     return true;
   }
 
-  private async clearCheckpointAndReset(): Promise<void> {
+  private async clearCheckpointAndReset(playWakeUp = true): Promise<void> {
     await this.saves.delete(AUTOSAVE_SLOT_ID).catch(() => undefined);
     this.playtimeSec = 0;
+    this.playerHealth = 100;
+    this.bus.emit('player:healthChanged', { health: 100, damaged: false });
+    this.abilities.reset();
     this.inventory.reset();
     if (this.activeCellId !== 'cell_apt_4b') {
       this.mountApartmentCell();
@@ -1152,8 +1170,12 @@ export class GameCore implements Disposable {
     this.audio.setSirenWarble(false);
     this.audio.setSirensKilled(false);
     this.audio.setTension(0.2);
-    this.playWakeUpSequence();
-    this.bus.emit('save:toast', { text: 'Save cleared — reset complete' });
+    if (playWakeUp) {
+      this.playWakeUpSequence();
+      this.bus.emit('save:toast', { text: 'Save cleared — reset complete' });
+    } else {
+      this.bus.emit('wakeup:fade', { opacity: 0.0 });
+    }
   }
 
   private playWakeUpSequence(): void {

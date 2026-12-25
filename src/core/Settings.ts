@@ -211,6 +211,21 @@ export class Settings {
     this.bus.emit('settings:updated', {});
   }
 
+  resetAllData(): void {
+    this.data = createDefaultSettings('medium');
+    try {
+      window.localStorage.removeItem(BOOT_STORAGE_KEY);
+      window.localStorage.removeItem(UNLOCK_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors in restricted browsing modes.
+    }
+    this.bus.emit('settings:qualityChanged', {
+      preset: this.data.quality,
+      resolutionScale: this.data.resolutionScale,
+    });
+    this.bus.emit('settings:updated', {});
+  }
+
   private loadBootHints(recommendedPreset: QualityPreset): GameSettingsData {
     const defaults = createDefaultSettings(recommendedPreset);
     try {

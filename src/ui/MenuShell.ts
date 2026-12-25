@@ -27,6 +27,7 @@ export class MenuShell implements Disposable {
   private returnTo: 'main' | 'pause' = 'main';
   private hasSave = false;
   private unlockedChapter = 1;
+  private confirmWipe = false;
 
   constructor(container: HTMLElement, bus: EventBus, settings: Settings) {
     this.bus = bus;
@@ -106,7 +107,7 @@ export class MenuShell implements Disposable {
         <div class="inv-header">
           <div>
             <p class="note-eyebrow">CREDITS &amp; LICENSING</p>
-            <h3>EVACUATION 15 — Prologue</h3>
+            <h3>EVACUATION 15 — Episode 1</h3>
           </div>
           <button type="button" class="btn-ghost" data-action="close-credits">Close</button>
         </div>
@@ -116,7 +117,7 @@ export class MenuShell implements Disposable {
           <div><strong>Physics Engine</strong><span>Rapier3D WASM (Apache-2.0 License)</span></div>
           <div><strong>Build Toolchain</strong><span>TypeScript &amp; Vite (MIT License)</span></div>
           <div><strong>Audio &amp; Textures</strong><span>Procedural Web Audio &amp; Canvas PBR</span></div>
-          <div><strong>Voice Preview</strong><span>Browser Web Speech API (Prologue)</span></div>
+          <div><strong>Voice Preview</strong><span>Browser Web Speech API</span></div>
         </div>
         <p class="credits-foot">Full third-party license tracking documented in <code>docs/ASSET_CREDITS_LEDGER.md</code>.</p>
       </div>
@@ -245,6 +246,7 @@ export class MenuShell implements Disposable {
 
   private openSettings(returnTo: 'main' | 'pause'): void {
     this.returnTo = returnTo;
+    this.confirmWipe = false;
     this.settingsEl.classList.remove('is-hidden');
     this.renderSettings();
   }
@@ -339,6 +341,12 @@ export class MenuShell implements Disposable {
           ${tabBtn('controls', 'Controls')}
         </div>
         <div class="sbody">${body}</div>
+        <div class="s-danger-zone">
+          <span>Wipe saves, unlocked chapters &amp; settings</span>
+          <button type="button" class="btn-danger${this.confirmWipe ? ' is-confirm' : ''}" data-action="clear-all-data">
+            ${this.confirmWipe ? 'Confirm Fresh Start' : 'Clear Game Data'}
+          </button>
+        </div>
       </div>
     `;
   }
@@ -346,13 +354,27 @@ export class MenuShell implements Disposable {
   private handleSettingsClick(e: Event): void {
     const target = e.target as HTMLElement | null;
     if (!target) return;
-    if (target.getAttribute('data-action') === 'close-settings') {
+    const action = target.getAttribute('data-action');
+    if (action === 'close-settings') {
+      this.confirmWipe = false;
       this.settingsEl.classList.add('is-hidden');
       void this.returnTo;
       return;
     }
+    if (action === 'clear-all-data') {
+      if (!this.confirmWipe) {
+        this.confirmWipe = true;
+        this.renderSettings();
+        return;
+      }
+      this.confirmWipe = false;
+      this.settingsEl.classList.add('is-hidden');
+      this.bus.emit('menu:action', { action: 'clear_all_data' });
+      return;
+    }
     const tab = target.getAttribute('data-tab') as SettingsTab | null;
     if (tab) {
+      this.confirmWipe = false;
       this.activeSettingsTab = tab;
       this.renderSettings();
       return;
