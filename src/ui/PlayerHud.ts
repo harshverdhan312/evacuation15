@@ -35,6 +35,7 @@ export class PlayerHud implements Disposable {
   private readonly laptopOverlay: HTMLElement;
   private readonly phoneOverlay: HTMLElement;
   private readonly endOverlay: HTMLElement;
+  private readonly endingChoiceOverlay: HTMLElement;
   private readonly fadeCurtain: HTMLElement;
 
   private readonly bus: EventBus;
@@ -53,6 +54,7 @@ export class PlayerHud implements Disposable {
   private laptopOpen = false;
   private phoneOpen = false;
   private endCardOpen = false;
+  private endingChoiceOpen = false;
   private broadcastCompleted = false;
 
   constructor(
@@ -190,10 +192,48 @@ export class PlayerHud implements Disposable {
     `;
     this.endOverlay.addEventListener('click', (e) => {
       const target = e.target as HTMLElement | null;
-      if (target?.getAttribute('data-action') === 'replay-prologue') {
+      const act = target?.getAttribute('data-action');
+      if (act === 'replay-prologue') {
         this.endCardOpen = false;
         this.endOverlay.classList.add('is-hidden');
         this.bus.emit('prologue:replay', {});
+      } else if (act === 'continue-ch2') {
+        this.endCardOpen = false;
+        this.endOverlay.classList.add('is-hidden');
+        this.bus.emit('chapter:jump', { chapterId: 'ch2' });
+      }
+    });
+
+    this.endingChoiceOverlay = document.createElement('div');
+    this.endingChoiceOverlay.className = 'modal-overlay is-hidden';
+    this.endingChoiceOverlay.innerHTML = `
+      <div class="settings-card" role="dialog" aria-label="Vault 15 Decision">
+        <p class="note-eyebrow">VAULT 15 CENTRAL CONSOLE</p>
+        <h3>Choose Humanity's Future</h3>
+        <div class="ending-choices">
+          <button type="button" class="ending-btn" data-ending="seal">
+            <strong>SEAL THE VAULT</strong>
+            <span>Cut power permanently and trap the Directive scouts—risking leaving Earth blind.</span>
+          </button>
+          <button type="button" class="ending-btn" data-ending="broadcast">
+            <strong>BROADCAST ARCHIVE</strong>
+            <span>Transmit Vael's truth worldwide, exposing Directorate 9 and pinging Remnant allies.</span>
+          </button>
+          <button type="button" class="ending-btn" data-ending="override">
+            <strong>OVERRIDE &amp; SIPHON</strong>
+            <span>Channel Vault 15 to shatter the local invasion wave at an unknown personal cost.</span>
+          </button>
+        </div>
+      </div>
+    `;
+    this.endingChoiceOverlay.addEventListener('click', (e) => {
+      const choice = (e.target as HTMLElement | null)
+        ?.closest('[data-ending]')
+        ?.getAttribute('data-ending') as 'seal' | 'broadcast' | 'override' | null;
+      if (choice) {
+        this.endingChoiceOpen = false;
+        this.endingChoiceOverlay.classList.add('is-hidden');
+        this.bus.emit('episode:endingChosen', { choice });
       }
     });
 
@@ -218,6 +258,7 @@ export class PlayerHud implements Disposable {
     container.appendChild(this.noteOverlay);
     container.appendChild(this.laptopOverlay);
     container.appendChild(this.phoneOverlay);
+    container.appendChild(this.endingChoiceOverlay);
     container.appendChild(this.endOverlay);
 
     this.unsubs.push(
@@ -349,6 +390,38 @@ export class PlayerHud implements Disposable {
       }),
       bus.on('prologue:complete', () => {
         this.endCardOpen = true;
+        this.endOverlay.innerHTML = `
+          <div class="end-card" role="dialog" aria-label="End of Chapter 1">
+            <p class="end-eyebrow">END OF CHAPTER 1 · PROLOGUE</p>
+            <h1 class="end-title">EVACUATION 15</h1>
+            <p class="end-sub">Zone E-15 lies 15 kilometres northeast. The invasion has begun.</p>
+            <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+              <button type="button" class="btn-amber" data-action="continue-ch2">Continue → Chapter 2</button>
+              <button type="button" class="btn-ghost" data-action="replay-prologue">Replay Prologue</button>
+            </div>
+          </div>
+        `;
+        this.endOverlay.classList.remove('is-hidden');
+        this.lockOverlay.classList.add('is-hidden');
+        this.reticle.classList.remove('is-visible');
+        this.promptEl.classList.add('is-hidden');
+      }),
+      bus.on('episode:complete', ({ choice }) => {
+        const label =
+          choice === 'seal'
+            ? 'ENDING: VAULT SEALED'
+            : choice === 'broadcast'
+              ? 'ENDING: ARCHIVE BROADCAST'
+              : 'ENDING: RELAY OVERRIDE';
+        this.endCardOpen = true;
+        this.endOverlay.innerHTML = `
+          <div class="end-card" role="dialog" aria-label="End of Episode 1">
+            <p class="end-eyebrow">${label}</p>
+            <h1 class="end-title">EVACUATION 15</h1>
+            <p class="end-sub">Above burning Port Halcyon, hundreds of golden-white points ignite across high orbit. The Relay answered back. — To Be Continued in Episode 2.</p>
+            <button type="button" class="btn-amber" data-action="replay-prologue">Play Again</button>
+          </div>
+        `;
         this.endOverlay.classList.remove('is-hidden');
         this.lockOverlay.classList.add('is-hidden');
         this.reticle.classList.remove('is-visible');
@@ -363,12 +436,21 @@ export class PlayerHud implements Disposable {
     );
   }
 
+  openEndingChoice(): void {
+    this.endingChoiceOpen = true;
+    this.endingChoiceOverlay.classList.remove('is-hidden');
+    this.lockOverlay.classList.add('is-hidden');
+    this.reticle.classList.remove('is-visible');
+    this.promptEl.classList.add('is-hidden');
+  }
+
   get hasOpenModal(): boolean {
     return (
       this.inventoryOpen ||
       this.noteOpen ||
       this.laptopOpen ||
       this.phoneOpen ||
+      this.endingChoiceOpen ||
       this.endCardOpen
     );
   }
@@ -598,6 +680,7 @@ export class PlayerHud implements Disposable {
     this.noteOverlay.remove();
     this.laptopOverlay.remove();
     this.phoneOverlay.remove();
+    this.endingChoiceOverlay.remove();
     this.endOverlay.remove();
   }
 }

@@ -33,6 +33,7 @@ import { Ch2EvacuationScene } from '@/scenes/Ch2EvacuationScene';
 import { Ch3FirstContactScene } from '@/scenes/Ch3FirstContactScene';
 import { Ch4DiscoveryScene } from '@/scenes/Ch4DiscoveryScene';
 import { Ch5TransformationScene } from '@/scenes/Ch5TransformationScene';
+import { Ch6TruthScene } from '@/scenes/Ch6TruthScene';
 import type { ErrorOverlay } from '@/ui/ErrorOverlay';
 import { MenuShell } from '@/ui/MenuShell';
 import { PlayerHud } from '@/ui/PlayerHud';
@@ -53,7 +54,8 @@ type ActiveScene =
   | Ch2EvacuationScene
   | Ch3FirstContactScene
   | Ch4DiscoveryScene
-  | Ch5TransformationScene;
+  | Ch5TransformationScene
+  | Ch6TruthScene;
 
 interface I18nTable {
   [key: string]: string;
@@ -88,6 +90,7 @@ export class GameCore implements Disposable {
   private ch3Scene: Ch3FirstContactScene | null = null;
   private ch4Scene: Ch4DiscoveryScene | null = null;
   private ch5Scene: Ch5TransformationScene | null = null;
+  private ch6Scene: Ch6TruthScene | null = null;
   private player: PlayerController | null = null;
   private hud: PlayerHud | null = null;
   private menu: MenuShell | null = null;
@@ -103,6 +106,7 @@ export class GameCore implements Disposable {
   private ch3Objectives: ObjectiveDefinition[] = [];
   private ch4Objectives: ObjectiveDefinition[] = [];
   private ch5Objectives: ObjectiveDefinition[] = [];
+  private ch6Objectives: ObjectiveDefinition[] = [];
 
   private readonly errorOverlay: ErrorOverlay;
   private readonly uiRoot: HTMLElement;
@@ -243,7 +247,29 @@ export class GameCore implements Disposable {
         else if (chapterId === 'ch3') this.transitionToCh3();
         else if (chapterId === 'ch4') this.transitionToCh4();
         else if (chapterId === 'ch5') this.transitionToCh5();
+        else if (chapterId === 'ch6') this.transitionToCh6();
         this.input.requestPointerLock();
+      }),
+      this.bus.on('episode:endingChosen', ({ choice }) => {
+        this.narrative.setFlag('ch6.ending_chosen', choice);
+        this.ch6Scene?.igniteOrbitalBeacons();
+        this.audio.playDirectivePulse();
+        this.endCardActive = true;
+        this.bus.emit('wakeup:fade', { opacity: 1.0 });
+        this.narrative.showSubtitle(
+          this.t('sub.ch6_stinger', 'The Relay answered back.'),
+          4.2,
+          'EPISODE 1'
+        );
+        this.narrative.playSequence([
+          {
+            waitSec: 2.2,
+            run: () => {
+              this.input.exitPointerLock();
+              this.bus.emit('episode:complete', { choice });
+            },
+          },
+        ]);
       }),
       this.bus.on('prologue:complete', () => {
         this.endCardActive = true;
@@ -343,7 +369,8 @@ export class GameCore implements Disposable {
     if (this.activeCellId === 'cell_ch2_evacuation') return this.ch2Scene;
     if (this.activeCellId === 'cell_ch3_first_contact') return this.ch3Scene;
     if (this.activeCellId === 'cell_ch4_discovery') return this.ch4Scene;
-    return this.ch5Scene;
+    if (this.activeCellId === 'cell_ch5_transformation') return this.ch5Scene;
+    return this.ch6Scene;
   }
 
   get appState(): AppState {
@@ -355,7 +382,7 @@ export class GameCore implements Disposable {
     this.menu = new MenuShell(this.uiRoot, this.bus, this.settings);
     this.menu.setLoadingProgress(0.18, 'Loading localization & schemas…');
 
-    const [i18nData, itemCatalog, aptDefs, bldgDefs, streetDefs, ch2Defs, ch3Defs, ch4Defs, ch5Defs] = await Promise.all([
+    const [i18nData, itemCatalog, aptDefs, bldgDefs, streetDefs, ch2Defs, ch3Defs, ch4Defs, ch5Defs, ch6Defs] = await Promise.all([
       this.assets.loadJson<I18nTable>('/data/i18n/en.json').catch(() => ({})),
       this.assets
         .loadJson<Record<string, ItemDefinition>>('/data/items/items.json')
@@ -381,6 +408,9 @@ export class GameCore implements Disposable {
       this.assets
         .loadJson<ObjectiveDefinition[]>('/data/objectives/ch5_transformation.json')
         .catch(() => []),
+      this.assets
+        .loadJson<ObjectiveDefinition[]>('/data/objectives/ch6_truth.json')
+        .catch(() => []),
       PhysicsWorld.ensureInitialized(),
     ]);
     this.menu.setLoadingProgress(0.55, 'Building Port Halcyon…');
@@ -393,6 +423,7 @@ export class GameCore implements Disposable {
     this.ch3Objectives = ch3Defs;
     this.ch4Objectives = ch4Defs;
     this.ch5Objectives = ch5Defs;
+    this.ch6Objectives = ch6Defs;
     this.inventory.loadCatalog(itemCatalog);
     this.objectives.setTranslator((k) => this.t(k, k));
     this.objectives.loadDefinitions(this.aptObjectives);
@@ -479,6 +510,8 @@ export class GameCore implements Disposable {
     this.ch4Scene = null;
     this.ch5Scene?.dispose();
     this.ch5Scene = null;
+    this.ch6Scene?.dispose();
+    this.ch6Scene = null;
   }
 
   private mountApartmentCell(): void {
@@ -694,12 +727,66 @@ export class GameCore implements Disposable {
       },
       onPlayerDamage: (amt) => this.applyPlayerDamage(amt),
       onComplete: () => {
-        this.narrative.showSubtitle('Approaching Evacuation Zone E-15 — Chapter 6 next!', 3.2, 'SYSTEM');
+        this.transitionToCh6();
       },
     });
     this.audio.setSirensKilled(false);
     this.audio.setExteriorOpenness(0.75);
     this.audio.setTension(0.86);
+  }
+
+  private mountCh6Cell(): void {
+    if (!this.physics || !this.interaction) return;
+    this.interaction.clear();
+    this.disposeAllScenes();
+    this.activeCellId = 'cell_ch6_truth';
+    this.objectives.loadDefinitions(this.ch6Objectives);
+    this.abilities.unlock();
+    this.playerHealth = 100;
+    this.bus.emit('player:healthChanged', { health: 100, damaged: false });
+    this.ch6Scene = new Ch6TruthScene({
+      assets: this.assets,
+      physics: this.physics,
+      interaction: this.interaction,
+      narrative: this.narrative,
+      abilities: this.abilities,
+      audio: this.audio,
+      bus: this.bus,
+      initialPreset: this.settings.presetConfig,
+      t: (k) => this.t(k, k),
+      onAutoCheckpoint: (id) => {
+        void this.saveCheckpoint(id);
+      },
+      onPlayerDamage: (amt) => this.applyPlayerDamage(amt),
+      onOpenEndingChoice: () => {
+        this.input.exitPointerLock();
+        this.hud?.openEndingChoice();
+      },
+    });
+    this.audio.setSirensKilled(false);
+    this.audio.setExteriorOpenness(0.45);
+    this.audio.setTension(0.95);
+  }
+
+  private transitionToCh6(): void {
+    if (this.transitioning || this.activeCellId === 'cell_ch6_truth') return;
+    this.transitioning = true;
+    this.bus.emit('wakeup:fade', { opacity: 1.0 });
+    this.narrative.playSequence([
+      {
+        waitSec: 0.4,
+        run: () => {
+          this.mountCh6Cell();
+          if (this.ch6Scene && this.player) {
+            this.player.setTransform(this.ch6Scene.spawnPos, this.ch6Scene.spawnYaw, 0, false);
+          }
+          this.objectives.evaluateFlags(this.narrative.getAllFlags());
+          void this.saveCheckpoint('ch6_start');
+          this.bus.emit('wakeup:fade', { opacity: 0.0 });
+          this.transitioning = false;
+        },
+      },
+    ]);
   }
 
   private transitionToCh5(): void {
@@ -969,7 +1056,9 @@ export class GameCore implements Disposable {
       return false;
     }
 
-    if (snap.cellId === 'cell_ch5_transformation' && this.activeCellId !== 'cell_ch5_transformation') {
+    if (snap.cellId === 'cell_ch6_truth' && this.activeCellId !== 'cell_ch6_truth') {
+      this.mountCh6Cell();
+    } else if (snap.cellId === 'cell_ch5_transformation' && this.activeCellId !== 'cell_ch5_transformation') {
       this.mountCh5Cell();
     } else if (snap.cellId === 'cell_ch4_discovery' && this.activeCellId !== 'cell_ch4_discovery') {
       this.mountCh4Cell();

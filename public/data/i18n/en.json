@@ -101,6 +101,17 @@
   "sub.ch5_seal": "Barrier shattered! Cross carefully — hold [V] Energy Shield if the Hunter turret fires!",
   "sub.ch5_shard": "Found a Remnant Resonance Shard — Graft efficiency increased!",
 
+  "ch6.title": "CHAPTER 6 — THE TRUTH",
+  "obj.ch6_pylons.title": "Disable all 3 Vault relay pylons [R] Pulse / [E] Disrupt — hold [V] Shield",
+  "obj.ch6_console.title": "Access the Vault 15 Console and decide Earth's fate",
+  "interact.disrupt_pylon": "Overload Relay Pylon",
+  "interact.use_vault_console": "Activate Vault 15 Console",
+  "sub.ch6_intro": "4:30 PM. Evacuation Zone E-15. The tents are empty… this was never built to save the city.",
+  "sub.ch6_reyes": "REYEs: You weren't supposed to survive Metro Line 3, Mercer. E-15 was a screening perimeter—and Vault 15 stays under Directorate control.",
+  "sub.ch6_elena": "ELENA: He's not a weapon, Reyes! Let him reach the core before the Directive breaches the dome!",
+  "sub.ch6_warden_down": "Warden neutralized! The Vault 15 Console is unlocked — choose Seal, Broadcast, or Override.",
+  "sub.ch6_stinger": "Above burning Port Halcyon, hundreds of golden-white points ignite in high orbit. The Relay answered back.",
+
   "obj.apt_balcony.title": "Investigate the sirens — go to the balcony",
   "obj.apt_laptop.title": "Check the emergency broadcast on your laptop",
   "obj.apt_supplies.title": "Grab your phone, keys, flashlight, and 1 supply",

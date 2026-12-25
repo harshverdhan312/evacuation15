@@ -1074,6 +1074,55 @@ body,
   top: 24px;
 }
 
+.chapter-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 16px;
+  max-width: 440px;
+}
+.chapter-strip button {
+  padding: 6px 10px;
+  background: rgba(16, 22, 30, 0.72);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+.chapter-strip button:hover {
+  border-color: var(--accent-cyan);
+  color: var(--text-primary);
+}
+
+.ending-choices {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.ending-btn {
+  padding: 12px 14px;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.ending-btn:hover {
+  border-color: var(--accent-amber);
+  background: rgba(232, 157, 60, 0.12);
+}
+.ending-btn strong {
+  display: block;
+  color: var(--accent-amber);
+  letter-spacing: 0.1em;
+  margin-bottom: 3px;
+}
+.ending-btn span {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
 /* Health, Stealth Detection & Remnant Graft HUD */
 .hud-health {
   position: fixed;

@@ -1,8 +1,17 @@
-# EVACUATION 15 — Playable Prologue (`v0.1.0-prologue`)
+# EVACUATION 15 — Complete Episode 1 (`v1.0.0-episode1`)
 
-An independent, zero-install, browser-based first-person 3D sci-fi survival adventure built with **TypeScript, Three.js, Rapier3D WASM, Web Audio API, and IndexedDB**.
+An independent, zero-install, browser-based first-person 3D sci-fi survival adventure spanning **Chapters 1–6** — built with **TypeScript, Three.js, Rapier3D WASM, Web Audio API, and IndexedDB**.
 
-> **10:00 AM, Port Halcyon.** You wake to civil-defense sirens outside your apartment and an emergency broadcast ordering everyone to **Evacuation Zone E-15** — 15 kilometres northeast. Gather your supplies, leave the building, and step onto Alderwood Avenue.
+> **10:00 AM, Port Halcyon.** You wake to civil-defense sirens outside your apartment and an emergency broadcast ordering everyone to **Evacuation Zone E-15** — 15 kilometres northeast. Fight through the evacuation, survive first contact, bond with an alien scout's bio-technology, and uncover the hidden truth buried beneath **Vault 15**.
+
+## Chapters
+
+1. **Chapter 1 — The Awakening** (`10:00 AM`): Apt 4B wake-up, balcony helicopter vista, Elena Vance laptop broadcast, hallway & Maya Lin, stairwell, Alderwood Avenue blackout cliffhanger.
+2. **Chapter 2 — The Evacuation** (`10:25 AM`): Civic radio booth, optional corner pharmacy Trauma Kit for Maya, triage bus, Marcus Hale pass gate, 3 Directive craft deploying scan beams.
+3. **Chapter 3 — First Contact** (`11:15 AM`): Parking deck stealth against an **Observer Drone** & **Stalker** AI, detection meter, `[G]` distraction throw, `[H]` healing, Metro Service Hatch escape.
+4. **Chapter 4 — The Discovery** (`12:40 PM`): Flooded Metro Line 3 breakers, crashed Remnant survey pod, **Vael**, and **Symbiotic Graft** integration.
+5. **Chapter 5 — The Transformation** (`02:00 PM`): Industrial railyard & substation, 4 Graft ability puzzles (**Perception / Telekinesis / Pulse / Shield**), hidden Resonance Shard, Hunter-Seeker bursts.
+6. **Chapter 6 — The Truth** (`04:30 PM`): Evacuation Zone E-15 & **Vault 15** cathedral, **Directive Warden** boss encounter, **3 ending choices (`SEAL` / `BROADCAST` / `OVERRIDE`)**, and **Episode 2 orbital cliffhanger**.
 
 ---
 
@@ -15,8 +24,13 @@ An independent, zero-install, browser-based first-person 3D sci-fi survival adve
 | `Shift` | Sprint (Hold/Toggle in Settings) |
 | `C` / `Ctrl` | Crouch (Toggle/Hold in Settings) |
 | `Space` | Jump |
-| `E` | Interact (Doors, Drawers, Items, Laptop, Phone, TV, Notes) |
+| `E` | Interact (Doors, Drawers, Items, Laptop, NPCs, Pylons, Console) |
 | `F` | Toggle Flashlight (once collected) |
+| `G` | Throw Distraction *(Chapter 3)* |
+| `H` | Quick Heal — Gauze / Trauma Medkit *(Chapters 3–6)* |
+| `Q` | Alien Perception *(Chapters 4–6)* |
+| `R` | Energy Pulse Shockwave *(Chapters 4–6)* |
+| `V` (Hold) | Energy Shield *(Chapters 4–6)* |
 | `Tab` / `I` | Open Backpack & Documents |
 | `M` | Mute / Unmute Audio |
 | `F5` / `F9` | Quick Save / Quick Load (IndexedDB) |

@@ -1,9 +1,9 @@
 {
   "name": "evacuation-15",
-  "version": "0.1.0-prologue",
+  "version": "1.0.0-episode1",
   "private": true,
   "type": "module",
-  "description": "EVACUATION 15 — Browser-based first-person 3D sci-fi survival adventure (Playable Prologue v0.1.0)",
+  "description": "EVACUATION 15 — Complete Episode 1 (Chapters 1–6) browser-based first-person 3D sci-fi survival adventure",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

@@ -1,0 +1,13 @@
+[
+  {
+    "id": "ch6_pylons",
+    "titleKey": "obj.ch6_pylons.title",
+    "completionFlag": "ch6.warden_defeated"
+  },
+  {
+    "id": "ch6_console",
+    "titleKey": "obj.ch6_console.title",
+    "prerequisiteFlag": "ch6.warden_defeated",
+    "completionFlag": "ch6.ending_chosen"
+  }
+]

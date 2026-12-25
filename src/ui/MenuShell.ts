@@ -50,7 +50,13 @@ export class MenuShell implements Disposable {
     this.mainMenuEl = document.createElement('div');
     this.mainMenuEl.className = 'shell-main is-hidden';
     this.mainMenuEl.addEventListener('click', (e) => {
-      const action = (e.target as HTMLElement | null)?.getAttribute('data-action');
+      const target = e.target as HTMLElement | null;
+      const ch = target?.getAttribute('data-chapter');
+      if (ch) {
+        this.bus.emit('chapter:jump', { chapterId: ch });
+        return;
+      }
+      const action = target?.getAttribute('data-action');
       if (!action) return;
       if (action === 'play') this.bus.emit('menu:action', { action: 'play' });
       else if (action === 'continue') this.bus.emit('menu:action', { action: 'continue' });
@@ -194,7 +200,7 @@ export class MenuShell implements Disposable {
 
     this.mainMenuEl.innerHTML = `
       <div class="main-menu-panel">
-        <p class="shell-eyebrow">PORT HALCYON · EPISODE 1 PROLOGUE</p>
+        <p class="shell-eyebrow">PORT HALCYON · COMPLETE EPISODE 1</p>
         <h1 class="main-title">EVACUATION 15</h1>
         <p class="main-tagline">10:00 AM. The sirens won’t stop. Evacuation Zone E-15 is 15 kilometres northeast.</p>
         <div class="main-buttons">
@@ -202,7 +208,14 @@ export class MenuShell implements Disposable {
           <button type="button" class="btn-menu" data-action="settings">Settings</button>
           <button type="button" class="btn-menu" data-action="credits">Credits</button>
         </div>
-        <p class="main-foot">v0.1.0-prologue · Keyboard &amp; Mouse · Headphones Recommended</p>
+        <div class="chapter-strip" aria-label="Chapter Select">
+          <button type="button" data-chapter="ch2">Ch 2 · Evac</button>
+          <button type="button" data-chapter="ch3">Ch 3 · Contact</button>
+          <button type="button" data-chapter="ch4">Ch 4 · Vael</button>
+          <button type="button" data-chapter="ch5">Ch 5 · Powers</button>
+          <button type="button" data-chapter="ch6">Ch 6 · Vault 15</button>
+        </div>
+        <p class="main-foot">v1.0.0-episode1 · Keyboard &amp; Mouse · Headphones Recommended</p>
       </div>
     `;
   }
