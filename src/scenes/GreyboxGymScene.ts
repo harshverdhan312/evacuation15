@@ -1,9 +1,31 @@
 import * as THREE from 'three';
+import type { EventBus } from '@/core/EventBus';
 import type { Disposable, QualityPresetConfig, SurfaceType } from '@/core/Types';
 import type { AssetManager } from '@/engine/AssetManager';
 import type { PhysicsWorld } from '@/engine/PhysicsWorld';
+import {
+  CollectibleInteractable,
+  HingedDoorInteractable,
+  ReadableNoteInteractable,
+  SlidingDrawerInteractable,
+} from '@/gameplay/Interactables';
+import type { InteractionSystem } from '@/gameplay/InteractionSystem';
+import type { InventorySystem } from '@/gameplay/InventorySystem';
+import type { NarrativeSystem } from '@/gameplay/NarrativeSystem';
 
 const SCENE_SCOPE = 'scene:m2_greybox_gym';
+
+export interface GymSceneDeps {
+  assets: AssetManager;
+  physics: PhysicsWorld;
+  interaction: InteractionSystem;
+  inventory: InventorySystem;
+  narrative: NarrativeSystem;
+  bus: EventBus;
+  initialPreset: QualityPresetConfig;
+  t: (key: string) => string;
+  onAutoCheckpoint: (checkpointId: string) => void;
+}
 
 function makeGridTexture(
   baseHex: string,
@@ -90,13 +112,9 @@ export class GreyboxGymScene implements Disposable {
   private elapsed = 0;
   private dynamicStrobesEnabled = true;
 
-  constructor(
-    assets: AssetManager,
-    physics: PhysicsWorld,
-    initialPreset: QualityPresetConfig
-  ) {
-    this.assets = assets;
-    this.physics = physics;
+  constructor(deps: GymSceneDeps) {
+    this.assets = deps.assets;
+    this.physics = deps.physics;
 
     // Signature hazy 10:00 AM Port Halcyon overcast palette (high readability).
     this.scene = new THREE.Scene();
@@ -185,8 +203,12 @@ export class GreyboxGymScene implements Disposable {
     this.addSign([-14, 2.5, 4.0], 'JUMP LEDGES', '0.50 m · 0.85 m · 1.10 m', Math.PI * 0.5);
 
     // --- ZONE 5: Doorway (1.10 m wide) & Corridor (2.20 m wide) ---
-    this.buildDoorwayAndCorridor(10, 8);
-    this.addSign([10, 3.2, 5.2], 'CLEARANCES', '1.10 m door · 2.20 m corridor', 0);
+    this.buildDoorwayAndCorridor(10, 8, deps);
+    this.addSign([10, 3.2, 5.2], 'CLEARANCES / DOOR', 'Locked — Find Keycard in Drawer', 0);
+
+    // --- ZONE 7 (M3): Interaction Lab right ahead of spawn ---
+    this.buildInteractionLab(0, 4.2, deps);
+    this.addSign([0, 2.7, 2.3], 'INTERACTION LAB', '[E] Drawers · Loot · Memo · [F] Torch', 0);
 
     // --- ZONE 6: Footstep Surface Pads ---
     const surfaces: Array<[number, SurfaceType, string, string]> = [
@@ -255,7 +277,7 @@ export class GreyboxGymScene implements Disposable {
     this.scene.add(this.strobeBlue);
 
     this.assets.trackObject3D(SCENE_SCOPE, this.scene);
-    this.applyQuality(initialPreset);
+    this.applyQuality(deps.initialPreset);
   }
 
   applyQuality(preset: QualityPresetConfig): void {
@@ -382,15 +404,299 @@ export class GreyboxGymScene implements Disposable {
     });
   }
 
-  private buildDoorwayAndCorridor(cx: number, cz: number): void {
+  private buildDoorwayAndCorridor(
+    cx: number,
+    cz: number,
+    deps: GymSceneDeps
+  ): void {
     // 1.10m clear doorway frame.
     this.addStaticBlock([cx - 1.15, 1.4, cz - 2.2], [1.2, 2.8, 0.35], '#737c86', 'concrete');
     this.addStaticBlock([cx + 1.15, 1.4, cz - 2.2], [1.2, 2.8, 0.35], '#737c86', 'concrete');
     this.addStaticBlock([cx, 2.5, cz - 2.2], [1.1, 0.6, 0.35], '#737c86', 'concrete');
 
+    // Interactive hinged security door mounted cleanly inside the frame.
+    const pivot = new THREE.Group();
+    pivot.position.set(cx - 0.55, 1.1, cz - 2.2);
+    const doorMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 2.2, 0.08),
+      new THREE.MeshStandardMaterial({
+        color: '#3f515e',
+        roughness: 0.45,
+        metalness: 0.55,
+      })
+    );
+    doorMesh.position.set(0.55, 0, 0);
+    doorMesh.castShadow = true;
+    doorMesh.receiveShadow = true;
+    pivot.add(doorMesh);
+
+    const handle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.04, 0.14),
+      new THREE.MeshStandardMaterial({ color: '#e89d3c', metalness: 0.6, roughness: 0.3 })
+    );
+    handle.position.set(0.92, -0.05, 0.07);
+    pivot.add(handle);
+    this.scene.add(pivot);
+
+    deps.interaction.register(
+      new HingedDoorInteractable({
+        id: 'm3_security_door',
+        pivot,
+        doorWidth: 1.1,
+        doorHeight: 2.2,
+        doorThickness: 0.08,
+        openAngleRad: -Math.PI * 0.52,
+        scope: SCENE_SCOPE,
+        physics: this.physics,
+        initiallyLocked: true,
+        openLabel: deps.t('interact.open_door'),
+        closeLabel: deps.t('interact.close_door'),
+        unlockLabel: deps.t('interact.unlock_door'),
+        lockedLabel: `${deps.t('interact.locked_needs')} ${deps.t('item.lab_keycard.name')}`,
+        hasKey: () => deps.inventory.hasItem('lab_keycard'),
+        onLockedAttempt: () => {
+          deps.narrative.showSubtitle(deps.t('sub.m3_door_locked'), 2.8, 'DAN');
+        },
+        onUnlocked: () => {
+          deps.narrative.setFlag('m3.door_unlocked', true);
+          deps.narrative.playSequence([
+            {
+              run: () =>
+                deps.narrative.showSubtitle(
+                  deps.t('sub.m3_door_unlocked'),
+                  4.5,
+                  'SYSTEM'
+                ),
+            },
+            {
+              waitSec: 0.3,
+              run: () => deps.onAutoCheckpoint('door_unlocked'),
+            },
+          ]);
+        },
+      })
+    );
+
     // 2.20m wide corridor behind doorway.
     this.addStaticBlock([cx - 1.25, 1.4, cz + 1.8], [0.3, 2.8, 8.0], '#646e78', 'concrete');
     this.addStaticBlock([cx + 1.25, 1.4, cz + 1.8], [0.3, 2.8, 8.0], '#646e78', 'concrete');
+  }
+
+  private buildInteractionLab(cx: number, cz: number, deps: GymSceneDeps): void {
+    // Workbench on left with Flashlight, Water, and Memo note.
+    this.addStaticBlock([cx - 2.1, 0.44, cz], [2.4, 0.88, 0.9], '#6e523a', 'wood', 0.72);
+
+    // Collectible Compact Flashlight.
+    const flashGroup = new THREE.Group();
+    flashGroup.position.set(cx - 2.75, 0.94, cz + 0.08);
+    const flashBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.036, 0.04, 0.24, 12),
+      new THREE.MeshStandardMaterial({ color: '#1b2026', metalness: 0.8, roughness: 0.3 })
+    );
+    flashBody.rotation.z = Math.PI * 0.5;
+    flashGroup.add(flashBody);
+    const flashLens = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.042, 0.042, 0.02, 12),
+      new THREE.MeshStandardMaterial({ color: '#fff4d6', emissive: '#e89d3c', emissiveIntensity: 1.5 })
+    );
+    flashLens.rotation.z = Math.PI * 0.5;
+    flashLens.position.x = 0.125;
+    flashGroup.add(flashLens);
+    this.scene.add(flashGroup);
+
+    deps.interaction.register(
+      new CollectibleInteractable({
+        id: 'm3_flashlight',
+        mesh: flashGroup,
+        sensorPos: { x: cx - 2.75, y: 0.96, z: cz + 0.08 },
+        halfExtents: { x: 0.22, y: 0.16, z: 0.18 },
+        scope: SCENE_SCOPE,
+        physics: this.physics,
+        promptText: `${deps.t('interact.take')} ${deps.t('item.flashlight.name')}`,
+        onCollect: () => {
+          deps.inventory.addItem('flashlight', 1);
+          deps.narrative.setFlag('m3.flashlight_taken', true);
+          deps.narrative.showSubtitle(deps.t('sub.m3_flashlight'), 3.2, 'DAN');
+          deps.onAutoCheckpoint('flashlight_taken');
+        },
+      })
+    );
+
+    // Collectible Bottled Water.
+    const waterMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.055, 0.22, 10),
+      new THREE.MeshStandardMaterial({
+        color: '#8bd0eb',
+        roughness: 0.18,
+        transparent: true,
+        opacity: 0.85,
+      })
+    );
+    waterMesh.position.set(cx - 2.05, 0.99, cz + 0.05);
+    this.scene.add(waterMesh);
+
+    deps.interaction.register(
+      new CollectibleInteractable({
+        id: 'm3_water',
+        mesh: waterMesh,
+        sensorPos: { x: cx - 2.05, y: 1.0, z: cz + 0.05 },
+        halfExtents: { x: 0.16, y: 0.2, z: 0.16 },
+        scope: SCENE_SCOPE,
+        physics: this.physics,
+        promptText: `${deps.t('interact.take')} ${deps.t('item.water.name')}`,
+        onCollect: () => {
+          deps.inventory.addItem('water', 1);
+        },
+      })
+    );
+
+    // Readable Utility Memo Note.
+    const noteMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.012, 0.32),
+      new THREE.MeshStandardMaterial({ color: '#ece7da', roughness: 0.92 })
+    );
+    noteMesh.position.set(cx - 1.35, 0.89, cz + 0.1);
+    noteMesh.rotation.y = 0.18;
+    this.scene.add(noteMesh);
+
+    deps.interaction.register(
+      new ReadableNoteInteractable({
+        id: 'm3_memo_note',
+        sensorPos: { x: cx - 1.35, y: 0.95, z: cz + 0.1 },
+        halfExtents: { x: 0.2, y: 0.14, z: 0.24 },
+        scope: SCENE_SCOPE,
+        physics: this.physics,
+        promptText: `${deps.t('interact.read')} ${deps.t('item.memo_evac.name')}`,
+        onRead: () => {
+          deps.inventory.addItem('memo_evac', 1);
+          deps.bus.emit('note:open', {
+            title: deps.t('note.m3_memo.title'),
+            body: deps.t('note.m3_memo.body'),
+          });
+        },
+      })
+    );
+
+    // Utility Desk on right with 2 sliding drawers (gating loot inside!).
+    const deskX = cx + 2.1;
+    this.addStaticBlock([deskX, 0.86, cz], [2.4, 0.08, 0.9], '#56606b', 'metal_grate', 0.55);
+    this.addStaticBlock([deskX - 1.12, 0.41, cz], [0.12, 0.82, 0.86], '#3c434a', 'metal_grate', 0.6);
+    this.addStaticBlock([deskX + 1.12, 0.41, cz], [0.12, 0.82, 0.86], '#3c434a', 'metal_grate', 0.6);
+    this.addStaticBlock([deskX, 0.41, cz - 0.38], [2.12, 0.82, 0.1], '#3c434a', 'metal_grate', 0.6);
+
+    const drawer1 = this.createSlidingDrawer(
+      'm3_drawer_left',
+      deskX - 0.5,
+      0.66,
+      cz + 0.04,
+      deps
+    );
+    const batteryMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.08, 0.11),
+      new THREE.MeshStandardMaterial({ color: '#d89b32', metalness: 0.4, roughness: 0.35 })
+    );
+    batteryMesh.position.set(0, -0.02, 0.04);
+    drawer1.group.add(batteryMesh);
+
+    deps.interaction.register(
+      new CollectibleInteractable({
+        id: 'm3_battery',
+        mesh: batteryMesh,
+        sensorPos: { x: deskX - 0.5, y: 0.66, z: cz + 0.42 },
+        halfExtents: { x: 0.18, y: 0.14, z: 0.18 },
+        scope: SCENE_SCOPE,
+        physics: this.physics,
+        promptText: `${deps.t('interact.take')} ${deps.t('item.battery.name')}`,
+        isGateOpen: () => drawer1.controller.isAccessibleForLoot,
+        onCollect: () => {
+          deps.inventory.addItem('battery', 2);
+        },
+      })
+    );
+
+    const drawer2 = this.createSlidingDrawer(
+      'm3_drawer_right',
+      deskX + 0.5,
+      0.66,
+      cz + 0.04,
+      deps
+    );
+    const keycardMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.016, 0.095),
+      new THREE.MeshStandardMaterial({
+        color: '#5cc2d8',
+        emissive: '#2e88a3',
+        emissiveIntensity: 0.9,
+        roughness: 0.25,
+      })
+    );
+    keycardMesh.position.set(0, -0.04, 0.06);
+    drawer2.group.add(keycardMesh);
+
+    deps.interaction.register(
+      new CollectibleInteractable({
+        id: 'm3_keycard',
+        mesh: keycardMesh,
+        sensorPos: { x: deskX + 0.5, y: 0.66, z: cz + 0.44 },
+        halfExtents: { x: 0.18, y: 0.14, z: 0.18 },
+        scope: SCENE_SCOPE,
+        physics: this.physics,
+        promptText: `${deps.t('interact.take')} ${deps.t('item.lab_keycard.name')}`,
+        isGateOpen: () => drawer2.controller.isAccessibleForLoot,
+        onCollect: () => {
+          deps.inventory.addItem('lab_keycard', 1);
+          deps.narrative.setFlag('m3.keycard_taken', true);
+          deps.onAutoCheckpoint('keycard_taken');
+        },
+      })
+    );
+  }
+
+  private createSlidingDrawer(
+    id: string,
+    x: number,
+    y: number,
+    z: number,
+    deps: GymSceneDeps
+  ): { group: THREE.Group; controller: SlidingDrawerInteractable } {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(0.86, 0.18, 0.72),
+      new THREE.MeshStandardMaterial({ color: '#454e57', roughness: 0.55, metalness: 0.3 })
+    );
+    group.add(body);
+
+    const face = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 0.22, 0.06),
+      new THREE.MeshStandardMaterial({ color: '#6b7580', roughness: 0.5, metalness: 0.25 })
+    );
+    face.position.z = 0.36;
+    group.add(face);
+
+    const handle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.04, 0.07),
+      new THREE.MeshStandardMaterial({ color: '#e89d3c', metalness: 0.65, roughness: 0.3 })
+    );
+    handle.position.set(0, 0, 0.42);
+    group.add(handle);
+
+    this.scene.add(group);
+
+    const controller = new SlidingDrawerInteractable({
+      id,
+      group,
+      closedPos: new THREE.Vector3(x, y, z),
+      slideDelta: new THREE.Vector3(0, 0, 0.38),
+      halfExtents: { x: 0.46, y: 0.14, z: 0.44 },
+      scope: SCENE_SCOPE,
+      physics: this.physics,
+      openLabel: deps.t('interact.open_drawer'),
+      closeLabel: deps.t('interact.close_drawer'),
+    });
+    deps.interaction.register(controller);
+    return { group, controller };
   }
 
   private addStaticBlock(

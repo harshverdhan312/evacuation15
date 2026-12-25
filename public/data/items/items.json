@@ -1,0 +1,66 @@
+{
+  "flashlight": {
+    "id": "flashlight",
+    "nameKey": "item.flashlight.name",
+    "descKey": "item.flashlight.desc",
+    "category": "equipment",
+    "maxStack": 1,
+    "useKeyring": false
+  },
+  "battery": {
+    "id": "battery",
+    "nameKey": "item.battery.name",
+    "descKey": "item.battery.desc",
+    "category": "consumable",
+    "maxStack": 4,
+    "useKeyring": false
+  },
+  "water": {
+    "id": "water",
+    "nameKey": "item.water.name",
+    "descKey": "item.water.desc",
+    "category": "consumable",
+    "maxStack": 3,
+    "useKeyring": false
+  },
+  "gauze": {
+    "id": "gauze",
+    "nameKey": "item.gauze.name",
+    "descKey": "item.gauze.desc",
+    "category": "consumable",
+    "maxStack": 3,
+    "useKeyring": false
+  },
+  "apt_keys": {
+    "id": "apt_keys",
+    "nameKey": "item.apt_keys.name",
+    "descKey": "item.apt_keys.desc",
+    "category": "quest",
+    "maxStack": 1,
+    "useKeyring": true
+  },
+  "phone": {
+    "id": "phone",
+    "nameKey": "item.phone.name",
+    "descKey": "item.phone.desc",
+    "category": "equipment",
+    "maxStack": 1,
+    "useKeyring": true
+  },
+  "lab_keycard": {
+    "id": "lab_keycard",
+    "nameKey": "item.lab_keycard.name",
+    "descKey": "item.lab_keycard.desc",
+    "category": "quest",
+    "maxStack": 1,
+    "useKeyring": true
+  },
+  "memo_evac": {
+    "id": "memo_evac",
+    "nameKey": "item.memo_evac.name",
+    "descKey": "item.memo_evac.desc",
+    "category": "lore",
+    "maxStack": 1,
+    "useKeyring": true
+  }
+}

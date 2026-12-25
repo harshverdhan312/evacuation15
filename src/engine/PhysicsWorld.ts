@@ -44,12 +44,23 @@ export const PLAYER_MOVEMENT_FILTER = makeCollisionGroups(
     CollisionLayer.NPC
 );
 
+export const INTERACTABLE_RAY_FILTER = makeCollisionGroups(
+  CollisionLayer.INTERACTABLE,
+  CollisionLayer.INTERACTABLE
+);
+
+export const INTERACTABLE_SENSOR_GROUPS = makeCollisionGroups(
+  CollisionLayer.INTERACTABLE,
+  CollisionLayer.INTERACTABLE
+);
+
 export interface StaticBoxParams {
   center: { x: number; y: number; z: number };
   halfExtents: { x: number; y: number; z: number };
   rotationEuler?: { x: number; y: number; z: number };
   surface?: SurfaceType;
   collisionGroups?: number;
+  sensor?: boolean;
 }
 
 /**
@@ -114,12 +125,61 @@ export class PhysicsWorld implements Disposable {
     )
       .setFriction(0.0)
       .setRestitution(0.0)
+      .setSensor(Boolean(params.sensor))
       .setCollisionGroups(params.collisionGroups ?? STATIC_WORLD_GROUPS);
 
     const collider = this.world.createCollider(colDesc, body);
-    this.surfaces.set(collider.handle, params.surface ?? 'concrete');
+    if (!params.sensor) {
+      this.surfaces.set(collider.handle, params.surface ?? 'concrete');
+    }
     this.trackBody(scope, body);
     return collider;
+  }
+
+  castRayInteractable(
+    origin: { x: number; y: number; z: number },
+    direction: { x: number; y: number; z: number },
+    maxDistance: number
+  ): { colliderHandle: number; toi: number } | null {
+    const ray = new RAPIER.Ray(origin, direction);
+    const hit = this.world.castRay(
+      ray,
+      maxDistance,
+      true,
+      undefined,
+      INTERACTABLE_RAY_FILTER
+    );
+    if (!hit) return null;
+    return { colliderHandle: hit.collider.handle, toi: hit.timeOfImpact };
+  }
+
+  removeBody(body: RAPIER.RigidBody): void {
+    const count = body.numColliders();
+    for (let i = 0; i < count; i++) {
+      this.surfaces.delete(body.collider(i).handle);
+    }
+    this.world.removeRigidBody(body);
+  }
+
+  setBodyTransform(
+    body: RAPIER.RigidBody,
+    pos: { x: number; y: number; z: number },
+    euler?: { x: number; y: number; z: number }
+  ): void {
+    body.setTranslation(pos, true);
+    if (euler) {
+      this.tempEuler.set(euler.x, euler.y, euler.z, 'XYZ');
+      this.tempQuat.setFromEuler(this.tempEuler);
+      body.setRotation(
+        {
+          x: this.tempQuat.x,
+          y: this.tempQuat.y,
+          z: this.tempQuat.z,
+          w: this.tempQuat.w,
+        },
+        true
+      );
+    }
   }
 
   createKinematicCapsuleBody(

@@ -1,5 +1,7 @@
 import type {
   AppState,
+  InteractableState,
+  InventorySlotEntry,
   QualityPreset,
   SurfaceType,
   TelemetrySnapshot,
@@ -21,10 +23,31 @@ export interface GameEventMap {
   };
   'player:landed': { impactSpeed: number; surface: SurfaceType };
   'player:staminaChanged': { stamina: number; exhausted: boolean };
+  'player:flashlightChanged': { on: boolean; available: boolean };
+  'interaction:focusChanged': InteractableState | null;
+  'inventory:changed': {
+    slots: InventorySlotEntry[];
+    keyring: string[];
+    capacity: number;
+  };
+  'inventory:toggle': Record<string, never>;
+  'note:open': { title: string; body: string };
+  'note:close': Record<string, never>;
+  'narrative:flagSet': { key: string; value: boolean | number | string };
+  'narrative:subtitle': { speaker?: string; text: string; durationSec: number };
+  'objective:updated': {
+    active: { id: string; title: string }[];
+    completed: string[];
+    toast?: string;
+  };
+  'save:toast': { text: string };
   'debug:telemetry': TelemetrySnapshot;
   'debug:simulateContextLoss': Record<string, never>;
   'debug:toggleColliders': Record<string, never>;
   'debug:resetPlayer': Record<string, never>;
+  'debug:quickSave': Record<string, never>;
+  'debug:quickLoad': Record<string, never>;
+  'debug:clearSave': Record<string, never>;
   'error:fatal': { title: string; message: string; recoverable: boolean };
 }
 

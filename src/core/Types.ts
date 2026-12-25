@@ -91,6 +91,65 @@ export interface TelemetrySnapshot {
   player?: PlayerTelemetry;
 }
 
+export type ItemCategory = 'equipment' | 'consumable' | 'quest' | 'lore';
+
+export interface ItemDefinition {
+  id: string;
+  nameKey: string;
+  descKey: string;
+  category: ItemCategory;
+  maxStack: number;
+  useKeyring: boolean;
+}
+
+export interface InventorySlotEntry {
+  itemId: string;
+  qty: number;
+  slot: number;
+}
+
+export interface ObjectiveDefinition {
+  id: string;
+  titleKey: string;
+  prerequisiteFlag?: string;
+  completionFlag: string;
+}
+
+export interface EntityStateMap {
+  [entityId: string]: Record<string, boolean | number>;
+}
+
+export interface SaveSnapshot {
+  schemaVersion: number;
+  slotId: string;
+  savedAtIso: string;
+  chapterId: string;
+  cellId: string;
+  checkpointId: string;
+  playtimeSeconds: number;
+  player: {
+    position: [number, number, number];
+    yaw: number;
+    pitch: number;
+    crouched: boolean;
+    health: number;
+    stamina: number;
+    flashlightOn: boolean;
+    flashlightBattery: number;
+  };
+  inventory: InventorySlotEntry[];
+  keyring: string[];
+  flags: Record<string, boolean | number | string>;
+  objectives: { active: string[]; completed: string[] };
+  entityStates: EntityStateMap;
+}
+
+export interface InteractableState {
+  id: string;
+  promptText: string;
+  canInteract: boolean;
+}
+
 export interface Disposable {
   dispose(): void;
 }

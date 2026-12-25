@@ -1,10 +1,12 @@
 {
   "meta.title": "EVACUATION 15",
-  "meta.milestone": "Milestone 1 — Core Shell & Benchmark Harness",
+  "meta.milestone": "Milestone 3 — Interaction, Inventory, Narrative & Save Core",
   "status.booting": "Initializing graphics engine…",
   "status.paused": "Simulation paused",
   "status.context_lost": "Graphics context interrupted — recovering…",
   "status.context_restored": "Graphics context restored",
+  "status.saved": "Checkpoint saved",
+  "status.loaded": "Checkpoint restored",
   "error.webgl_title": "WebGL2 Unavailable",
   "error.webgl_body": "EVACUATION 15 requires a desktop browser with WebGL2 enabled. Please update your browser or enable hardware acceleration.",
   "error.fatal_title": "Unable to Start Engine",
@@ -12,5 +14,42 @@
   "settings.quality": "Graphics Quality",
   "settings.low": "Low (30 FPS Laptop)",
   "settings.medium": "Medium (60 FPS)",
-  "settings.high": "High (Desktop)"
+  "settings.high": "High (Desktop)",
+
+  "interact.open_drawer": "Open Drawer",
+  "interact.close_drawer": "Close Drawer",
+  "interact.open_door": "Open Door",
+  "interact.close_door": "Close Door",
+  "interact.unlock_door": "Unlock Door",
+  "interact.locked_needs": "Locked — Needs",
+  "interact.take": "Take",
+  "interact.read": "Read",
+
+  "item.flashlight.name": "Compact Flashlight",
+  "item.flashlight.desc": "Anodized aluminum LED torch. Press [F] to toggle beam.",
+  "item.battery.name": "Lithium AA Pack",
+  "item.battery.desc": "Spare high-drain cells for portable electronics and lighting.",
+  "item.water.name": "Bottled Water",
+  "item.water.desc": "Sealed 500 ml civic ration bottle.",
+  "item.gauze.name": "Sterile Gauze",
+  "item.gauze.desc": "Basic emergency dressing kit from a home medicine cabinet.",
+  "item.apt_keys.name": "Apartment Keys",
+  "item.apt_keys.desc": "Keys for Apt 4B and Alderwood Terrace stairwell access.",
+  "item.phone.name": "Smartphone",
+  "item.phone.desc": "Low-battery personal handset receiving civil-defense alerts.",
+  "item.lab_keycard.name": "Maintenance Keycard",
+  "item.lab_keycard.desc": "Stamped magnetic badge for restricted utility doors.",
+  "item.memo_evac.name": "Draft Utility Memo",
+  "item.memo_evac.desc": "District 4 storm routing notes stamped for Northridge Corridor.",
+
+  "obj.m3_equip_flash.title": "Pick up the flashlight on the workbench",
+  "obj.m3_find_keycard.title": "Search the desk drawers for the keycard",
+  "obj.m3_unlock_door.title": "Unlock the security test door",
+
+  "note.m3_memo.title": "PORT HALCYON MUNICIPAL UTILITIES",
+  "note.m3_memo.body": "INTERNAL NOTICE — SECTOR 4\n\nAll non-essential elevator maintenance remains scheduled Tuesday–Thursday.\n\nIn the event of regional evacuation siren activation, proceed northeast toward Staging Reserve E-15 (15 km). Keep hallway doors clear and carry personal lighting, water, and identification.\n\n[Stamp: DRAFT — DO NOT POST]",
+
+  "sub.m3_flashlight": "Got the flashlight. Press F to toggle it.",
+  "sub.m3_door_locked": "Locked. Needs a maintenance keycard.",
+  "sub.m3_door_unlocked": "Access granted — interaction, inventory, flags, and IndexedDB persistence are all live."
 }

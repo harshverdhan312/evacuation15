@@ -1,0 +1,19 @@
+[
+  {
+    "id": "m3_equip_flash",
+    "titleKey": "obj.m3_equip_flash.title",
+    "completionFlag": "m3.flashlight_taken"
+  },
+  {
+    "id": "m3_find_keycard",
+    "titleKey": "obj.m3_find_keycard.title",
+    "prerequisiteFlag": "m3.flashlight_taken",
+    "completionFlag": "m3.keycard_taken"
+  },
+  {
+    "id": "m3_unlock_door",
+    "titleKey": "obj.m3_unlock_door.title",
+    "prerequisiteFlag": "m3.keycard_taken",
+    "completionFlag": "m3.door_unlocked"
+  }
+]

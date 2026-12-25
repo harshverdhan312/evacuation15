@@ -1,12 +1,28 @@
 import { EventBus } from './EventBus';
 import { GameLoop } from './GameLoop';
 import { Settings } from './Settings';
-import type { AppState, CapabilityReport, Disposable } from './Types';
+import type {
+  AppState,
+  CapabilityReport,
+  Disposable,
+  ItemDefinition,
+  ObjectiveDefinition,
+  SaveSnapshot,
+} from './Types';
 import { AssetManager } from '@/engine/AssetManager';
 import { InputManager } from '@/engine/InputManager';
 import { PhysicsWorld } from '@/engine/PhysicsWorld';
 import { RenderManager } from '@/engine/RenderManager';
+import { InteractionSystem } from '@/gameplay/InteractionSystem';
+import { InventorySystem } from '@/gameplay/InventorySystem';
+import { NarrativeSystem } from '@/gameplay/NarrativeSystem';
+import { ObjectiveSystem } from '@/gameplay/ObjectiveSystem';
 import { PlayerController } from '@/gameplay/PlayerController';
+import {
+  AUTOSAVE_SLOT_ID,
+  SAVE_SCHEMA_VERSION,
+  SaveManager,
+} from '@/persistence/SaveManager';
 import { GreyboxGymScene } from '@/scenes/GreyboxGymScene';
 import type { ErrorOverlay } from '@/ui/ErrorOverlay';
 import { PlayerHud } from '@/ui/PlayerHud';
@@ -17,8 +33,8 @@ interface I18nTable {
 
 /**
  * Composition root coordinating engine lifecycle, Rapier3D physics,
- * PlayerController, input/Pointer Lock, quality presets, context-loss
- * recovery, and dev telemetry.
+ * PlayerController, Interaction/Inventory/Narrative/Objective/Save systems,
+ * Pointer Lock, quality presets, context-loss recovery, and dev telemetry.
  */
 export class GameCore implements Disposable {
   readonly bus: EventBus;
@@ -27,8 +43,13 @@ export class GameCore implements Disposable {
   readonly renderer: RenderManager;
   readonly input: InputManager;
   readonly loop: GameLoop;
+  readonly inventory: InventorySystem;
+  readonly objectives: ObjectiveSystem;
+  readonly narrative: NarrativeSystem;
+  readonly saves: SaveManager;
 
   private physics: PhysicsWorld | null = null;
+  private interaction: InteractionSystem | null = null;
   private scene: GreyboxGymScene | null = null;
   private player: PlayerController | null = null;
   private hud: PlayerHud | null = null;
@@ -41,6 +62,10 @@ export class GameCore implements Disposable {
   private readonly unsubs: Array<() => void> = [];
   private shellEl: HTMLElement | null = null;
   private showColliders = false;
+  private playtimeSec = 0;
+
+  private readonly onGlobalKeyBound = (e: KeyboardEvent): void =>
+    this.handleGlobalShortcuts(e);
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -55,6 +80,10 @@ export class GameCore implements Disposable {
     this.assets = new AssetManager();
     this.renderer = new RenderManager(canvas, this.settings, this.bus);
     this.input = new InputManager(canvas, this.bus, this.settings);
+    this.inventory = new InventorySystem(this.bus);
+    this.objectives = new ObjectiveSystem(this.bus, (k) => this.t(k, k));
+    this.narrative = new NarrativeSystem(this.bus, this.objectives);
+    this.saves = new SaveManager();
 
     this.loop = new GameLoop({
       onFixedUpdate: (fixedDt) => this.handleFixedUpdate(fixedDt),
@@ -62,6 +91,8 @@ export class GameCore implements Disposable {
       onRender: () => this.handleRender(),
       onFrameStats: (stats) => this.emitTelemetry(stats),
     });
+
+    window.addEventListener('keydown', this.onGlobalKeyBound);
 
     this.unsubs.push(
       this.bus.on('settings:qualityChanged', () => {
@@ -78,6 +109,19 @@ export class GameCore implements Disposable {
       }),
       this.bus.on('debug:resetPlayer', () => {
         this.player?.respawn();
+      }),
+      this.bus.on('debug:quickSave', () => {
+        void this.saveCheckpoint('manual_quick');
+      }),
+      this.bus.on('debug:quickLoad', () => {
+        void this.loadCheckpoint();
+      }),
+      this.bus.on('debug:clearSave', () => {
+        void this.clearCheckpointAndReset();
+      }),
+      this.bus.on('note:open', () => {
+        this.input.exitPointerLock();
+        this.setState('PAUSED');
       }),
       this.bus.on('input:pointerLockChanged', ({ locked }) => {
         if (this.state === 'CONTEXT_LOST' || this.state === 'ERROR') return;
@@ -110,18 +154,40 @@ export class GameCore implements Disposable {
 
   async start(): Promise<void> {
     this.setState('LOADING');
-    const [i18nData] = await Promise.all([
+    const [i18nData, itemCatalog, objectiveDefs] = await Promise.all([
       this.assets.loadJson<I18nTable>('/data/i18n/en.json').catch(() => ({})),
+      this.assets
+        .loadJson<Record<string, ItemDefinition>>('/data/items/items.json')
+        .catch(() => ({})),
+      this.assets
+        .loadJson<ObjectiveDefinition[]>('/data/objectives/m3_gym.json')
+        .catch(() => []),
       PhysicsWorld.ensureInitialized(),
     ]);
     this.i18n = i18nData;
+    this.inventory.loadCatalog(itemCatalog);
+    this.objectives.setTranslator((k) => this.t(k, k));
+    this.objectives.loadDefinitions(objectiveDefs);
 
     this.physics = new PhysicsWorld(-20.0);
-    this.scene = new GreyboxGymScene(
-      this.assets,
+    this.interaction = new InteractionSystem(
+      this.bus,
       this.physics,
-      this.settings.presetConfig
+      this.input
     );
+    this.scene = new GreyboxGymScene({
+      assets: this.assets,
+      physics: this.physics,
+      interaction: this.interaction,
+      inventory: this.inventory,
+      narrative: this.narrative,
+      bus: this.bus,
+      initialPreset: this.settings.presetConfig,
+      t: (k) => this.t(k, k),
+      onAutoCheckpoint: (id) => {
+        void this.saveCheckpoint(id);
+      },
+    });
     this.player = new PlayerController(
       this.physics,
       this.input,
@@ -130,12 +196,26 @@ export class GameCore implements Disposable {
       this.scene.spawnPos,
       this.scene.spawnYaw
     );
+    this.player.setFlashlightPredicate(() =>
+      this.inventory.hasItem('flashlight')
+    );
     this.renderer.setActiveCamera(this.player.camera);
 
     this.mountMinimalHud();
-    this.hud = new PlayerHud(this.uiRoot, this.bus, () =>
-      this.input.requestPointerLock()
+    this.hud = new PlayerHud(
+      this.uiRoot,
+      this.bus,
+      this.inventory,
+      (k) => this.t(k, k),
+      () => this.input.requestPointerLock(),
+      () => this.input.requestPointerLock()
     );
+
+    // Restore persisted checkpoint from IndexedDB automatically if present.
+    const restored = await this.loadCheckpoint(true);
+    if (!restored) {
+      this.objectives.evaluateFlags(this.narrative.getAllFlags());
+    }
 
     if (import.meta.env.DEV) {
       const { DebugTools } = await import('@/debug/DebugTools');
@@ -147,9 +227,124 @@ export class GameCore implements Disposable {
     this.loop.start();
   }
 
+  private handleGlobalShortcuts(e: KeyboardEvent): void {
+    if (e.repeat) return;
+    if (e.code === 'Tab' || e.code === 'KeyI') {
+      e.preventDefault();
+      if (this.hud?.hasOpenModal) {
+        this.bus.emit('inventory:toggle', {});
+      } else {
+        this.input.exitPointerLock();
+        this.bus.emit('inventory:toggle', {});
+      }
+      return;
+    }
+    if (e.code === 'KeyE' && this.hud?.hasOpenModal) {
+      this.bus.emit('note:close', {});
+      return;
+    }
+    if (e.code === 'Escape' && this.hud?.hasOpenModal) {
+      this.hud.closeModals();
+      return;
+    }
+    if (e.code === 'F5') {
+      e.preventDefault();
+      void this.saveCheckpoint('manual_f5');
+      return;
+    }
+    if (e.code === 'F9') {
+      e.preventDefault();
+      void this.loadCheckpoint();
+    }
+  }
+
+  private buildSnapshot(checkpointId: string): SaveSnapshot | null {
+    if (!this.player || !this.interaction) return null;
+    const angles = this.player.getLookAngles();
+    const inv = this.inventory.toSnapshot();
+    return {
+      schemaVersion: SAVE_SCHEMA_VERSION,
+      slotId: AUTOSAVE_SLOT_ID,
+      savedAtIso: new Date().toISOString(),
+      chapterId: 'm3_gym',
+      cellId: 'gym_main',
+      checkpointId,
+      playtimeSeconds: Math.round(this.playtimeSec),
+      player: {
+        position: this.player.position,
+        yaw: angles.yaw,
+        pitch: angles.pitch,
+        crouched: this.player.isCrouched,
+        health: 100,
+        stamina: this.player.stamina,
+        flashlightOn: this.player.isFlashlightOn,
+        flashlightBattery: 100,
+      },
+      inventory: inv.inventory,
+      keyring: inv.keyring,
+      flags: this.narrative.getAllFlags(),
+      objectives: this.objectives.toSnapshot(),
+      entityStates: this.interaction.captureStates(),
+    };
+  }
+
+  private async saveCheckpoint(checkpointId: string): Promise<void> {
+    const snap = this.buildSnapshot(checkpointId);
+    if (!snap) return;
+    try {
+      await this.saves.save(snap);
+      this.bus.emit('save:toast', { text: this.t('status.saved', 'Checkpoint saved') });
+    } catch {
+      // Ignore storage errors silently in restricted private browsing sessions.
+    }
+  }
+
+  private async loadCheckpoint(silentIfMissing = false): Promise<boolean> {
+    const snap = await this.saves.load(AUTOSAVE_SLOT_ID);
+    if (!snap || !this.player || !this.interaction) {
+      if (!silentIfMissing) {
+        this.bus.emit('save:toast', { text: 'No saved checkpoint found' });
+      }
+      return false;
+    }
+
+    this.playtimeSec = snap.playtimeSeconds;
+    this.inventory.restoreSnapshot(snap.inventory, snap.keyring);
+    this.interaction.applyStates(snap.entityStates);
+    this.narrative.restoreFlags(snap.flags);
+    this.objectives.restoreSnapshot(
+      snap.objectives.active,
+      snap.objectives.completed
+    );
+    this.player.setTransform(
+      snap.player.position,
+      snap.player.yaw,
+      snap.player.pitch,
+      snap.player.crouched
+    );
+    this.player.setFlashlightState(snap.player.flashlightOn);
+    this.bus.emit('save:toast', {
+      text: this.t('status.loaded', 'Checkpoint restored'),
+    });
+    return true;
+  }
+
+  private async clearCheckpointAndReset(): Promise<void> {
+    await this.saves.delete(AUTOSAVE_SLOT_ID).catch(() => undefined);
+    this.playtimeSec = 0;
+    this.inventory.reset();
+    this.interaction?.resetAll();
+    this.narrative.reset();
+    this.player?.setFlashlightState(false);
+    this.player?.respawn();
+    this.bus.emit('save:toast', { text: 'Save cleared — reset complete' });
+  }
+
   private handleFixedUpdate(fixedDt: number): void {
     this.scene?.fixedUpdate(fixedDt);
-    if (this.input.isPointerLocked) {
+    const active = this.input.isPointerLocked && !this.hud?.hasOpenModal;
+    if (active) {
+      this.playtimeSec += fixedDt;
       this.player?.fixedUpdate(fixedDt);
     }
     this.physics?.step(fixedDt);
@@ -159,8 +354,13 @@ export class GameCore implements Disposable {
   }
 
   private handleUpdate(dt: number): void {
-    if (this.input.isPointerLocked) {
+    const active = this.input.isPointerLocked && !this.hud?.hasOpenModal;
+    if (active) {
       this.player?.update(dt);
+      this.narrative.update(dt);
+    }
+    if (this.player && this.interaction) {
+      this.interaction.update(dt, this.player.camera, active);
     }
     this.input.endFrame();
   }
@@ -234,14 +434,20 @@ export class GameCore implements Disposable {
         <span class="m1-dot" aria-hidden="true"></span>
         <span>${this.t('meta.title', 'EVACUATION 15')}</span>
       </div>
-      <p class="m1-subtitle">Milestone 2 — Player &amp; Physics Gym</p>
+      <p class="m1-subtitle">${this.t(
+        'meta.milestone',
+        'Milestone 3 — Interaction, Inventory, Narrative & Save Core'
+      )}</p>
     `;
     this.uiRoot.appendChild(shell);
     this.shellEl = shell;
   }
 
   dispose(): void {
+    window.removeEventListener('keydown', this.onGlobalKeyBound);
     this.loop.stop();
+    this.narrative.cancelAllSequences();
+    this.interaction?.clear();
     this.debugDispose?.();
     this.hud?.dispose();
     this.shellEl?.remove();

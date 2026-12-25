@@ -58,6 +58,10 @@ export class PlayerController implements Disposable {
   private spawnYaw = 0;
 
   private readonly lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly flashlightLight: THREE.SpotLight;
+  private readonly flashlightTarget: THREE.Object3D;
+  private flashlightOn = false;
+  private hasFlashlightFn: () => boolean = () => false;
 
   constructor(
     physics: PhysicsWorld,
@@ -107,6 +111,66 @@ export class PlayerController implements Disposable {
     this.feetX = spawnPos[0];
     this.feetY = spawnPos[1];
     this.feetZ = spawnPos[2];
+
+    // Handheld flashlight attached slightly offset from camera center.
+    this.flashlightLight = new THREE.SpotLight('#fff5de', 0, 22, 0.46, 0.55, 1.5);
+    this.flashlightLight.position.set(0.18, -0.14, -0.05);
+    this.flashlightTarget = new THREE.Object3D();
+    this.flashlightTarget.position.set(0.06, -0.08, -6);
+    this.camera.add(this.flashlightLight);
+    this.camera.add(this.flashlightTarget);
+    this.flashlightLight.target = this.flashlightTarget;
+
+    this.syncCamera(0);
+  }
+
+  setFlashlightPredicate(fn: () => boolean): void {
+    this.hasFlashlightFn = fn;
+  }
+
+  get isFlashlightOn(): boolean {
+    return this.flashlightOn;
+  }
+
+  setFlashlightState(on: boolean): void {
+    const allowed = this.hasFlashlightFn();
+    const next = on && allowed;
+    if (this.flashlightOn === next) return;
+    this.flashlightOn = next;
+    this.flashlightLight.intensity = next ? 9.5 : 0;
+    this.bus.emit('player:flashlightChanged', { on: next, available: allowed });
+  }
+
+  getLookAngles(): { yaw: number; pitch: number } {
+    return { yaw: this.yaw, pitch: this.pitch };
+  }
+
+  setTransform(
+    pos: [number, number, number],
+    yaw: number,
+    pitch: number,
+    crouched = false
+  ): void {
+    this.yaw = yaw;
+    this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch));
+    this.motor.reset();
+    this.motor.crouched = crouched;
+    this.toggleCrouchActive = crouched;
+    this.crouchT = crouched ? 1 : 0;
+    const h = crouched
+      ? PLAYER_TUNING.crouchedHeight
+      : PLAYER_TUNING.standingHeight;
+    const halfH = Math.max(0.08, h * 0.5 - PLAYER_TUNING.capsuleRadius);
+    this.collider.setShape(
+      new RAPIER.Capsule(halfH, PLAYER_TUNING.capsuleRadius)
+    );
+    this.body.setTranslation(
+      { x: pos[0], y: pos[1] + h * 0.5, z: pos[2] },
+      true
+    );
+    this.feetX = pos[0];
+    this.feetY = pos[1];
+    this.feetZ = pos[2];
     this.syncCamera(0);
   }
 
@@ -328,6 +392,10 @@ export class PlayerController implements Disposable {
     this.yaw += yawDelta;
     this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch + pitchDelta));
 
+    if (this.input.justPressed('flashlight') && this.hasFlashlightFn()) {
+      this.setFlashlightState(!this.flashlightOn);
+    }
+
     // Advance head-bob phase smoothly when walking/sprinting.
     if (this.grounded && this.lastSpeed > 0.3) {
       const bobFreq = this.motor.sprinting ? 11.5 : this.motor.crouched ? 5.8 : 8.2;
@@ -402,6 +470,8 @@ export class PlayerController implements Disposable {
   }
 
   dispose(): void {
+    this.flashlightLight.removeFromParent();
+    this.flashlightTarget.removeFromParent();
     this.physics.removeCharacterController(this.controller);
     this.physics.world.removeRigidBody(this.body);
   }
