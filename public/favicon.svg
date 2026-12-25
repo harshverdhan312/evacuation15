@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#172230" />
+      <stop offset="100%" stop-color="#0b1016" />
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5b656" />
+      <stop offset="100%" stop-color="#d97b24" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)" />
+  <rect x="3" y="3" width="58" height="58" rx="11" fill="none" stroke="url(#ring)" stroke-width="2.5" opacity="0.9" />
+  <!-- Top orbital beacon accent -->
+  <circle cx="32" cy="12" r="2.6" fill="#3fd1b2" />
+  <line x1="20" y1="12" x2="27" y2="12" stroke="#3fd1b2" stroke-width="1.5" opacity="0.65" />
+  <line x1="37" y1="12" x2="44" y2="12" stroke="#3fd1b2" stroke-width="1.5" opacity="0.65" />
+  <!-- Sharp legible E15 monogram -->
+  <text x="32" y="45" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="32" letter-spacing="-1.5" fill="#f2f6fa">15</text>
+  <!-- Bottom amber evacuation chevron bar -->
+  <rect x="14" y="51" width="36" height="3.2" rx="1.6" fill="url(#ring)" />
+</svg>
