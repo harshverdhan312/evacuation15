@@ -50,6 +50,7 @@ export class PlayerController implements Disposable {
   private currentFovOffset = 0;
   private lastSpeed = 0;
   private lastStaminaEmit = 100;
+  private lastHalfHeight = STAND_HALF_HEIGHT;
 
   // Center of feet in world coordinates (derived from body translation).
   private feetX = 0;
@@ -193,6 +194,7 @@ export class PlayerController implements Disposable {
       ? PLAYER_TUNING.crouchedHeight
       : PLAYER_TUNING.standingHeight;
     const halfH = Math.max(0.08, h * 0.5 - PLAYER_TUNING.capsuleRadius);
+    this.lastHalfHeight = halfH;
     this.collider.setShape(
       new RAPIER.Capsule(halfH, PLAYER_TUNING.capsuleRadius)
     );
@@ -249,6 +251,7 @@ export class PlayerController implements Disposable {
     this.grounded = true;
     this.wasGrounded = true;
 
+    this.lastHalfHeight = STAND_HALF_HEIGHT;
     this.collider.setShape(
       new RAPIER.Capsule(STAND_HALF_HEIGHT, PLAYER_TUNING.capsuleRadius)
     );
@@ -328,9 +331,12 @@ export class PlayerController implements Disposable {
       currentHeight * 0.5 - PLAYER_TUNING.capsuleRadius
     );
     const prevBottomY = this.feetY;
-    this.collider.setShape(
-      new RAPIER.Capsule(halfHeight, PLAYER_TUNING.capsuleRadius)
-    );
+    if (Math.abs(halfHeight - this.lastHalfHeight) > 0.002) {
+      this.lastHalfHeight = halfHeight;
+      this.collider.setShape(
+        new RAPIER.Capsule(halfHeight, PLAYER_TUNING.capsuleRadius)
+      );
+    }
     // Keep capsule bottom pinned to feet while shrinking/expanding height.
     const currTrans = this.body.translation();
     const pinnedCenterY = prevBottomY + currentHeight * 0.5;
@@ -527,6 +533,6 @@ export class PlayerController implements Disposable {
     this.flashlightLight.removeFromParent();
     this.flashlightTarget.removeFromParent();
     this.physics.removeCharacterController(this.controller);
-    this.physics.world.removeRigidBody(this.body);
+    this.physics.removeBody(this.body);
   }
 }

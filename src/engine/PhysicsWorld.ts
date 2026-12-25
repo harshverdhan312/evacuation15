@@ -73,11 +73,15 @@ export class PhysicsWorld implements Disposable {
 
   readonly world: RAPIER.World;
   private readonly surfaces = new Map<number, SurfaceType>();
-  private readonly bodiesByScope = new Map<string, RAPIER.RigidBody[]>();
+  private readonly bodiesByScope = new Map<string, Set<RAPIER.RigidBody>>();
+  private readonly bodyScopeByHandle = new Map<number, string>();
+  private readonly removedHandles = new Set<number>();
   private readonly tempQuat = new THREE.Quaternion();
   private readonly tempEuler = new THREE.Euler();
 
   private debugLines: THREE.LineSegments | null = null;
+  private currentTimestep: number;
+  private poisoned = false;
 
   static ensureInitialized(): Promise<void> {
     if (!PhysicsWorld.initPromise) {
@@ -86,13 +90,24 @@ export class PhysicsWorld implements Disposable {
     return PhysicsWorld.initPromise;
   }
 
-  constructor(gravityY = -20.0) {
+  constructor(gravityY = -20.0, fixedDt = 1 / 60) {
     this.world = new RAPIER.World({ x: 0, y: gravityY, z: 0 });
+    this.currentTimestep = fixedDt;
+    this.world.timestep = fixedDt;
   }
 
   step(fixedDt: number): void {
-    this.world.timestep = fixedDt;
-    this.world.step();
+    if (this.poisoned) return;
+    try {
+      if (this.currentTimestep !== fixedDt) {
+        this.currentTimestep = fixedDt;
+        this.world.timestep = fixedDt;
+      }
+      this.world.step();
+    } catch (err) {
+      this.poisoned = true;
+      console.error('[PhysicsWorld] WASM step error; halting physics safely:', err);
+    }
   }
 
   addStaticBox(scope: string, params: StaticBoxParams): RAPIER.Collider {
@@ -141,6 +156,7 @@ export class PhysicsWorld implements Disposable {
     direction: { x: number; y: number; z: number },
     maxDistance: number
   ): { colliderHandle: number; toi: number } | null {
+    if (this.poisoned) return null;
     const ray = new RAPIER.Ray(origin, direction);
     const hit = this.world.castRay(
       ray,
@@ -161,6 +177,7 @@ export class PhysicsWorld implements Disposable {
     from: { x: number; y: number; z: number },
     to: { x: number; y: number; z: number }
   ): boolean {
+    if (this.poisoned) return true;
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const dz = to.z - from.z;
@@ -180,6 +197,17 @@ export class PhysicsWorld implements Disposable {
   }
 
   removeBody(body: RAPIER.RigidBody): void {
+    if (this.poisoned) return;
+    const handle = body.handle;
+    if (this.removedHandles.has(handle)) return;
+    this.removedHandles.add(handle);
+
+    const scope = this.bodyScopeByHandle.get(handle);
+    if (scope) {
+      this.bodiesByScope.get(scope)?.delete(body);
+      this.bodyScopeByHandle.delete(handle);
+    }
+
     const count = body.numColliders();
     for (let i = 0; i < count; i++) {
       this.surfaces.delete(body.collider(i).handle);
@@ -220,6 +248,7 @@ export class PhysicsWorld implements Disposable {
       position.z
     );
     const body = this.world.createRigidBody(bodyDesc);
+    this.removedHandles.delete(body.handle);
     const colDesc = RAPIER.ColliderDesc.capsule(halfHeight, radius)
       .setFriction(0.0)
       .setRestitution(0.0)
@@ -243,6 +272,7 @@ export class PhysicsWorld implements Disposable {
     maxDistance: number,
     excludeCollider?: RAPIER.Collider
   ): { toi: number; surface: SurfaceType } | null {
+    if (this.poisoned) return null;
     const ray = new RAPIER.Ray(origin, { x: 0, y: -1, z: 0 });
     const hit = this.world.castRay(
       ray,
@@ -268,7 +298,7 @@ export class PhysicsWorld implements Disposable {
     travelUp: number,
     excludeCollider: RAPIER.Collider
   ): boolean {
-    if (travelUp <= 0) return true;
+    if (this.poisoned || travelUp <= 0) return true;
     const shape = new RAPIER.Capsule(halfHeight, Math.max(0.05, radius - 0.03));
     const hit = this.world.castShape(
       center,
@@ -292,12 +322,8 @@ export class PhysicsWorld implements Disposable {
   disposeScope(scope: string): void {
     const bodies = this.bodiesByScope.get(scope);
     if (!bodies) return;
-    for (const body of bodies) {
-      const count = body.numColliders();
-      for (let i = 0; i < count; i++) {
-        this.surfaces.delete(body.collider(i).handle);
-      }
-      this.world.removeRigidBody(body);
+    for (const body of Array.from(bodies)) {
+      this.removeBody(body);
     }
     this.bodiesByScope.delete(scope);
   }
@@ -336,12 +362,14 @@ export class PhysicsWorld implements Disposable {
   }
 
   private trackBody(scope: string, body: RAPIER.RigidBody): void {
+    this.removedHandles.delete(body.handle);
     let bucket = this.bodiesByScope.get(scope);
     if (!bucket) {
-      bucket = [];
+      bucket = new Set();
       this.bodiesByScope.set(scope, bucket);
     }
-    bucket.push(body);
+    bucket.add(body);
+    this.bodyScopeByHandle.set(body.handle, scope);
   }
 
   dispose(): void {
@@ -353,6 +381,14 @@ export class PhysicsWorld implements Disposable {
     }
     this.surfaces.clear();
     this.bodiesByScope.clear();
-    this.world.free();
+    this.bodyScopeByHandle.clear();
+    this.removedHandles.clear();
+    if (!this.poisoned) {
+      try {
+        this.world.free();
+      } catch {
+        // Ignore teardown errors if WASM state was already invalidated.
+      }
+    }
   }
 }
