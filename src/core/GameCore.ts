@@ -28,6 +28,7 @@ import { AlderwoodStreetScene } from '@/scenes/AlderwoodStreetScene';
 import { Apartment4BScene } from '@/scenes/Apartment4BScene';
 import { BuildingInteriorScene } from '@/scenes/BuildingInteriorScene';
 import type { ErrorOverlay } from '@/ui/ErrorOverlay';
+import { MenuShell } from '@/ui/MenuShell';
 import { PlayerHud } from '@/ui/PlayerHud';
 
 type ActiveCellId = 'cell_apt_4b' | 'cell_bldg_interior' | 'cell_alderwood_street';
@@ -63,7 +64,11 @@ export class GameCore implements Disposable {
   private streetScene: AlderwoodStreetScene | null = null;
   private player: PlayerController | null = null;
   private hud: PlayerHud | null = null;
+  private menu: MenuShell | null = null;
   private transitioning = false;
+  private startedPlaying = false;
+  private endCardActive = false;
+  private menuCamTime = 0;
   private aptObjectives: ObjectiveDefinition[] = [];
   private bldgObjectives: ObjectiveDefinition[] = [];
   private streetObjectives: ObjectiveDefinition[] = [];
@@ -151,12 +156,58 @@ export class GameCore implements Disposable {
         this.audio.unlock();
         this.transitionToStreet();
       }),
+      this.bus.on('camera:shake', ({ intensity, durationSec }) => {
+        this.player?.addShake(intensity, durationSec);
+      }),
+      this.bus.on('menu:action', ({ action }) => {
+        this.audio.unlock();
+        if (action === 'play') {
+          this.startedPlaying = true;
+          this.endCardActive = false;
+          this.menu?.hideAll();
+          this.input.requestPointerLock();
+          this.playWakeUpSequence();
+        } else if (action === 'continue') {
+          this.startedPlaying = true;
+          this.endCardActive = false;
+          this.menu?.hideAll();
+          this.input.requestPointerLock();
+        } else if (action === 'new_game') {
+          this.startedPlaying = true;
+          this.endCardActive = false;
+          this.menu?.hideAll();
+          void this.clearCheckpointAndReset().then(() => {
+            this.input.requestPointerLock();
+          });
+        } else if (action === 'resume') {
+          this.menu?.hideAll();
+          this.input.requestPointerLock();
+        } else if (action === 'restart') {
+          this.menu?.hideAll();
+          void this.loadCheckpoint().then(() => {
+            this.input.requestPointerLock();
+          });
+        } else if (action === 'main_menu') {
+          this.startedPlaying = false;
+          this.endCardActive = false;
+          this.hud?.closeModals();
+          this.input.exitPointerLock();
+          this.setState('MENU');
+          this.menu?.showMainMenu();
+        }
+      }),
       this.bus.on('prologue:complete', () => {
+        this.endCardActive = true;
         this.input.exitPointerLock();
         this.setState('PAUSED');
       }),
       this.bus.on('prologue:replay', () => {
-        void this.clearCheckpointAndReset();
+        this.endCardActive = false;
+        this.startedPlaying = true;
+        this.menu?.hideAll();
+        void this.clearCheckpointAndReset().then(() => {
+          this.input.requestPointerLock();
+        });
       }),
       this.bus.on('audio:toggleMute', () => {
         this.audio.unlock();
@@ -203,7 +254,17 @@ export class GameCore implements Disposable {
       this.bus.on('input:pointerLockChanged', ({ locked }) => {
         if (locked) this.audio.unlock();
         if (this.state === 'CONTEXT_LOST' || this.state === 'ERROR') return;
-        this.setState(locked ? 'PLAYING' : 'PAUSED');
+        if (locked) {
+          this.menu?.hideAll();
+          this.setState('PLAYING');
+        } else {
+          if (!this.startedPlaying || this.endCardActive || this.hud?.hasOpenModal) {
+            this.setState('PAUSED');
+          } else {
+            this.setState('PAUSED');
+            this.menu?.showPauseMenu();
+          }
+        }
       }),
       this.bus.on('renderer:contextLost', () => {
         this.loop.setPaused(true);
@@ -238,6 +299,9 @@ export class GameCore implements Disposable {
 
   async start(): Promise<void> {
     this.setState('LOADING');
+    this.menu = new MenuShell(this.uiRoot, this.bus, this.settings);
+    this.menu.setLoadingProgress(0.18, 'Loading localization & schemas…');
+
     const [i18nData, itemCatalog, aptDefs, bldgDefs, streetDefs] = await Promise.all([
       this.assets.loadJson<I18nTable>('/data/i18n/en.json').catch(() => ({})),
       this.assets
@@ -254,6 +318,8 @@ export class GameCore implements Disposable {
         .catch(() => []),
       PhysicsWorld.ensureInitialized(),
     ]);
+    this.menu.setLoadingProgress(0.55, 'Building Port Halcyon…');
+
     this.i18n = i18nData;
     this.aptObjectives = aptDefs;
     this.bldgObjectives = bldgDefs;
@@ -270,6 +336,7 @@ export class GameCore implements Disposable {
     );
     this.mountApartmentCell();
     if (!this.aptScene) throw new Error('Failed to create Apartment 4B cell');
+    this.menu.setLoadingProgress(0.82, 'Preparing player & checkpoints…');
 
     this.player = new PlayerController(
       this.physics,
@@ -284,25 +351,31 @@ export class GameCore implements Disposable {
     );
     this.renderer.setActiveCamera(this.player.camera);
 
-    this.mountMinimalHud();
+    if (import.meta.env.DEV) {
+      this.mountMinimalHud();
+    }
     this.hud = new PlayerHud(
       this.uiRoot,
       this.bus,
       this.inventory,
       (k) => this.t(k, k),
+      () => this.settings.current.subtitles,
       () => {
         this.audio.unlock();
         this.input.requestPointerLock();
       },
-      () => this.input.requestPointerLock()
+      () => {
+        this.menu?.hideAll();
+        this.input.requestPointerLock();
+      }
     );
 
-    // Restore persisted checkpoint from IndexedDB automatically if present.
+    // Check IndexedDB checkpoint silently so Main Menu can offer Continue!
     const restored = await this.loadCheckpoint(true);
     if (!restored) {
       this.objectives.evaluateFlags(this.narrative.getAllFlags());
-      this.playWakeUpSequence();
     }
+    this.menu.setHasSave(restored);
 
     if (import.meta.env.DEV) {
       const { DebugTools } = await import('@/debug/DebugTools');
@@ -310,7 +383,9 @@ export class GameCore implements Disposable {
       this.debugDispose = () => tools.dispose();
     }
 
-    this.setState('PAUSED');
+    this.menu.setLoadingProgress(1.0, 'Ready');
+    this.setState('MENU');
+    this.menu.showMainMenu();
     this.loop.start();
   }
 
@@ -459,7 +534,10 @@ export class GameCore implements Disposable {
 
   private handleGlobalShortcuts(e: KeyboardEvent): void {
     if (e.repeat) return;
-    if (e.code === 'Tab' || e.code === 'KeyI') {
+    if (e.code === 'Escape' && this.menu?.closeSubModals()) {
+      return;
+    }
+    if ((e.code === 'Tab' || e.code === 'KeyI') && this.startedPlaying && !this.endCardActive) {
       e.preventDefault();
       if (this.hud?.hasOpenModal) {
         this.bus.emit('inventory:toggle', {});
@@ -475,6 +553,7 @@ export class GameCore implements Disposable {
     }
     if (e.code === 'Escape' && this.hud?.hasOpenModal) {
       this.hud.closeModals();
+      this.menu?.showPauseMenu();
       return;
     }
     if (e.code === 'KeyM') {
@@ -643,11 +722,23 @@ export class GameCore implements Disposable {
   }
 
   private handleUpdate(dt: number): void {
-    const active = this.input.isPointerLocked && !this.hud?.hasOpenModal;
+    const active =
+      this.input.isPointerLocked &&
+      !this.hud?.hasOpenModal &&
+      !this.menu?.isBlocking;
     this.audio.update(dt);
     this.narrative.update(dt);
     if (active) {
       this.player?.update(dt);
+    } else if (this.state === 'MENU' && this.player) {
+      // Gentle atmospheric menu backdrop sway overlooking Apt 4B / balcony glow.
+      this.menuCamTime += dt;
+      this.player.camera.position.set(
+        -1.2 + Math.sin(this.menuCamTime * 0.22) * 0.45,
+        1.68 + Math.sin(this.menuCamTime * 0.4) * 0.04,
+        -0.4
+      );
+      this.player.camera.lookAt(1.6, 1.3, -4.6);
     }
     if (this.player && this.interaction) {
       this.interaction.update(dt, this.player.camera, active);
@@ -739,6 +830,7 @@ export class GameCore implements Disposable {
     this.narrative.cancelAllSequences();
     this.interaction?.clear();
     this.debugDispose?.();
+    this.menu?.dispose();
     this.hud?.dispose();
     this.shellEl?.remove();
     for (const unsub of this.unsubs) unsub();

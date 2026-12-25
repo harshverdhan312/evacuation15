@@ -1,0 +1,384 @@
+import type { EventBus } from '@/core/EventBus';
+import type { Settings } from '@/core/Settings';
+import type { Disposable, QualityPreset } from '@/core/Types';
+
+type SettingsTab = 'graphics' | 'audio' | 'controls';
+
+/**
+ * Production UI shell for EVACUATION 15 Prologue (v0.1.0-prologue):
+ * - Weighted Loading Screen with real stage labels
+ * - Full-bleed Atmospheric Main Menu (Continue / Play / New Game / Settings / Credits)
+ * - Clean Pause Menu (Resume / Restart Checkpoint / Settings / Main Menu)
+ * - Persistent Tabbed Settings (Graphics / Audio / Controls & Accessibility)
+ * - Credits modal
+ */
+export class MenuShell implements Disposable {
+  private readonly bus: EventBus;
+  private readonly settings: Settings;
+  private readonly loadingEl: HTMLElement;
+  private readonly mainMenuEl: HTMLElement;
+  private readonly pauseEl: HTMLElement;
+  private readonly settingsEl: HTMLElement;
+  private readonly creditsEl: HTMLElement;
+  private readonly vignetteEl: HTMLElement;
+
+  private activeMode: 'loading' | 'main' | 'pause' | 'playing' = 'loading';
+  private activeSettingsTab: SettingsTab = 'graphics';
+  private returnTo: 'main' | 'pause' = 'main';
+  private hasSave = false;
+
+  constructor(container: HTMLElement, bus: EventBus, settings: Settings) {
+    this.bus = bus;
+    this.settings = settings;
+
+    // Subtle filmic vignette layer (zero GPU cost even on Low laptops!).
+    this.vignetteEl = document.createElement('div');
+    this.vignetteEl.className = 'cinematic-vignette';
+    this.vignetteEl.setAttribute('aria-hidden', 'true');
+
+    this.loadingEl = document.createElement('div');
+    this.loadingEl.className = 'shell-loading';
+    this.loadingEl.innerHTML = `
+      <div class="loading-inner">
+        <p class="shell-eyebrow">PORT HALCYON · 10:00 AM</p>
+        <h1 class="shell-wordmark">EVACUATION 15</h1>
+        <div class="loading-bar"><div class="loading-fill" data-role="lfill"></div></div>
+        <p class="loading-label" data-role="llabel">Initializing engine…</p>
+      </div>
+    `;
+
+    this.mainMenuEl = document.createElement('div');
+    this.mainMenuEl.className = 'shell-main is-hidden';
+    this.mainMenuEl.addEventListener('click', (e) => {
+      const action = (e.target as HTMLElement | null)?.getAttribute('data-action');
+      if (!action) return;
+      if (action === 'play') this.bus.emit('menu:action', { action: 'play' });
+      else if (action === 'continue') this.bus.emit('menu:action', { action: 'continue' });
+      else if (action === 'new_game') this.bus.emit('menu:action', { action: 'new_game' });
+      else if (action === 'settings') this.openSettings('main');
+      else if (action === 'credits') this.openCredits();
+    });
+
+    this.pauseEl = document.createElement('div');
+    this.pauseEl.className = 'shell-pause is-hidden';
+    this.pauseEl.innerHTML = `
+      <div class="pause-card" role="dialog" aria-label="Paused">
+        <p class="shell-eyebrow">PAUSED</p>
+        <h2>EVACUATION 15</h2>
+        <div class="pause-buttons">
+          <button type="button" class="btn-amber" data-action="resume">Resume</button>
+          <button type="button" class="btn-menu" data-action="restart">Restart Checkpoint</button>
+          <button type="button" class="btn-menu" data-action="settings">Settings</button>
+          <button type="button" class="btn-menu" data-action="main_menu">Main Menu</button>
+        </div>
+        <p class="pause-hint"><kbd>WASD</kbd> Move · <kbd>E</kbd> Interact · <kbd>F</kbd> Flashlight · <kbd>Tab</kbd> Backpack · <kbd>M</kbd> Mute</p>
+      </div>
+    `;
+    this.pauseEl.addEventListener('click', (e) => {
+      const action = (e.target as HTMLElement | null)?.getAttribute('data-action');
+      if (!action) return;
+      if (action === 'resume') this.bus.emit('menu:action', { action: 'resume' });
+      else if (action === 'restart') this.bus.emit('menu:action', { action: 'restart' });
+      else if (action === 'settings') this.openSettings('pause');
+      else if (action === 'main_menu') this.bus.emit('menu:action', { action: 'main_menu' });
+    });
+
+    this.settingsEl = document.createElement('div');
+    this.settingsEl.className = 'modal-overlay is-hidden';
+    this.settingsEl.addEventListener('click', (e) => this.handleSettingsClick(e));
+    this.settingsEl.addEventListener('input', (e) => this.handleSettingsInput(e));
+    this.settingsEl.addEventListener('change', (e) => this.handleSettingsChange(e));
+
+    this.creditsEl = document.createElement('div');
+    this.creditsEl.className = 'modal-overlay is-hidden';
+    this.creditsEl.innerHTML = `
+      <div class="settings-card" role="dialog" aria-label="Credits">
+        <div class="inv-header">
+          <div>
+            <p class="note-eyebrow">CREDITS &amp; LICENSING</p>
+            <h3>EVACUATION 15 — Prologue</h3>
+          </div>
+          <button type="button" class="btn-ghost" data-action="close-credits">Close</button>
+        </div>
+        <div class="credits-list">
+          <div><strong>Game Design &amp; Architecture</strong><span>Independent Production</span></div>
+          <div><strong>3D Rendering</strong><span>Three.js (MIT License)</span></div>
+          <div><strong>Physics Engine</strong><span>Rapier3D WASM (Apache-2.0 License)</span></div>
+          <div><strong>Build Toolchain</strong><span>TypeScript &amp; Vite (MIT License)</span></div>
+          <div><strong>Audio &amp; Textures</strong><span>Procedural Web Audio &amp; Canvas PBR</span></div>
+          <div><strong>Voice Preview</strong><span>Browser Web Speech API (Prologue)</span></div>
+        </div>
+        <p class="credits-foot">Full third-party license tracking documented in <code>docs/ASSET_CREDITS_LEDGER.md</code>.</p>
+      </div>
+    `;
+    this.creditsEl.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement | null)?.getAttribute('data-action') === 'close-credits') {
+        this.creditsEl.classList.add('is-hidden');
+      }
+    });
+
+    container.appendChild(this.vignetteEl);
+    container.appendChild(this.loadingEl);
+    container.appendChild(this.mainMenuEl);
+    container.appendChild(this.pauseEl);
+    container.appendChild(this.settingsEl);
+    container.appendChild(this.creditsEl);
+
+    this.renderMainMenu();
+  }
+
+  get isBlocking(): boolean {
+    return (
+      this.activeMode !== 'playing' ||
+      !this.settingsEl.classList.contains('is-hidden') ||
+      !this.creditsEl.classList.contains('is-hidden')
+    );
+  }
+
+  setLoadingProgress(pct01: number, label: string): void {
+    const fill = this.loadingEl.querySelector<HTMLElement>('[data-role="lfill"]');
+    const txt = this.loadingEl.querySelector<HTMLElement>('[data-role="llabel"]');
+    if (fill) fill.style.width = `${Math.round(Math.max(0, Math.min(1, pct01)) * 100)}%`;
+    if (txt) txt.textContent = label;
+  }
+
+  setHasSave(hasSave: boolean): void {
+    this.hasSave = hasSave;
+    this.renderMainMenu();
+  }
+
+  showMainMenu(): void {
+    this.activeMode = 'main';
+    this.loadingEl.classList.add('is-hidden');
+    this.mainMenuEl.classList.remove('is-hidden');
+    this.pauseEl.classList.add('is-hidden');
+    this.settingsEl.classList.add('is-hidden');
+    this.creditsEl.classList.add('is-hidden');
+    this.renderMainMenu();
+  }
+
+  showPauseMenu(): void {
+    this.activeMode = 'pause';
+    this.loadingEl.classList.add('is-hidden');
+    this.mainMenuEl.classList.add('is-hidden');
+    this.pauseEl.classList.remove('is-hidden');
+  }
+
+  hideAll(): void {
+    this.activeMode = 'playing';
+    this.loadingEl.classList.add('is-hidden');
+    this.mainMenuEl.classList.add('is-hidden');
+    this.pauseEl.classList.add('is-hidden');
+    this.settingsEl.classList.add('is-hidden');
+    this.creditsEl.classList.add('is-hidden');
+  }
+
+  closeSubModals(): boolean {
+    let closed = false;
+    if (!this.settingsEl.classList.contains('is-hidden')) {
+      this.settingsEl.classList.add('is-hidden');
+      closed = true;
+    }
+    if (!this.creditsEl.classList.contains('is-hidden')) {
+      this.creditsEl.classList.add('is-hidden');
+      closed = true;
+    }
+    return closed;
+  }
+
+  private renderMainMenu(): void {
+    const primaryBtn = this.hasSave
+      ? `<button type="button" class="btn-amber btn-hero" data-action="continue">Continue Prologue</button>
+         <button type="button" class="btn-menu" data-action="new_game">New Game</button>`
+      : `<button type="button" class="btn-amber btn-hero" data-action="play">Play Prologue</button>`;
+
+    this.mainMenuEl.innerHTML = `
+      <div class="main-menu-panel">
+        <p class="shell-eyebrow">PORT HALCYON · EPISODE 1 PROLOGUE</p>
+        <h1 class="main-title">EVACUATION 15</h1>
+        <p class="main-tagline">10:00 AM. The sirens won’t stop. Evacuation Zone E-15 is 15 kilometres northeast.</p>
+        <div class="main-buttons">
+          ${primaryBtn}
+          <button type="button" class="btn-menu" data-action="settings">Settings</button>
+          <button type="button" class="btn-menu" data-action="credits">Credits</button>
+        </div>
+        <p class="main-foot">v0.1.0-prologue · Keyboard &amp; Mouse · Headphones Recommended</p>
+      </div>
+    `;
+  }
+
+  private openSettings(returnTo: 'main' | 'pause'): void {
+    this.returnTo = returnTo;
+    this.settingsEl.classList.remove('is-hidden');
+    this.renderSettings();
+  }
+
+  private openCredits(): void {
+    this.creditsEl.classList.remove('is-hidden');
+  }
+
+  private renderSettings(): void {
+    const s = this.settings.current;
+    const tabBtn = (tab: SettingsTab, label: string): string =>
+      `<button type="button" class="stab${this.activeSettingsTab === tab ? ' is-active' : ''}" data-tab="${tab}">${label}</button>`;
+
+    let body = '';
+    if (this.activeSettingsTab === 'graphics') {
+      body = `
+        <div class="srow">
+          <label>Quality Preset</label>
+          <div class="preset-group">
+            ${(['low', 'medium', 'high'] as QualityPreset[])
+              .map(
+                (p) =>
+                  `<button type="button" class="pbtn${s.quality === p ? ' is-active' : ''}" data-preset="${p}">${p.toUpperCase()}</button>`
+              )
+              .join('')}
+          </div>
+        </div>
+        <div class="srow">
+          <label>Resolution Scale <strong>${Math.round(s.resolutionScale * 100)}%</strong></label>
+          <input type="range" min="0.6" max="1" step="0.05" value="${s.resolutionScale}" data-range="res" />
+        </div>
+        <div class="srow">
+          <label>Field of View <strong>${Math.round(s.fov)}°</strong></label>
+          <input type="range" min="55" max="80" step="1" value="${s.fov}" data-range="fov" />
+        </div>
+        <label class="scheck">
+          <input type="checkbox" ${s.reducedMotion ? 'checked' : ''} data-toggle="reducedMotion" />
+          <span>Reduced Motion (disables head-bob, FOV kick &amp; camera shake)</span>
+        </label>
+      `;
+    } else if (this.activeSettingsTab === 'audio') {
+      const slider = (ch: 'master' | 'music' | 'ambience' | 'sfx' | 'voice', label: string, val: number): string => `
+        <div class="srow">
+          <label>${label} <strong>${Math.round(val * 100)}%</strong></label>
+          <input type="range" min="0" max="1" step="0.05" value="${val}" data-vol="${ch}" />
+        </div>
+      `;
+      body = `
+        ${slider('master', 'Master Volume', s.masterVolume)}
+        ${slider('ambience', 'Ambience & Sirens', s.ambienceVolume)}
+        ${slider('sfx', 'Sound Effects', s.sfxVolume)}
+        ${slider('voice', 'Voice & Broadcast', s.voiceVolume)}
+        ${slider('music', 'Tension Score', s.musicVolume)}
+        <label class="scheck">
+          <input type="checkbox" ${s.subtitles ? 'checked' : ''} data-toggle="subtitles" />
+          <span>Show Subtitles</span>
+        </label>
+      `;
+    } else {
+      body = `
+        <div class="srow">
+          <label>Mouse Sensitivity <strong>${s.mouseSensitivity.toFixed(1)}×</strong></label>
+          <input type="range" min="0.2" max="3" step="0.1" value="${s.mouseSensitivity}" data-range="sens" />
+        </div>
+        <label class="scheck">
+          <input type="checkbox" ${s.invertY ? 'checked' : ''} data-toggle="invertY" />
+          <span>Invert Vertical Look (Y-Axis)</span>
+        </label>
+        <label class="scheck">
+          <input type="checkbox" ${s.toggleCrouch ? 'checked' : ''} data-toggle="toggleCrouch" />
+          <span>Toggle Crouch (uncheck for Hold)</span>
+        </label>
+        <label class="scheck">
+          <input type="checkbox" ${s.toggleSprint ? 'checked' : ''} data-toggle="toggleSprint" />
+          <span>Toggle Sprint (uncheck for Hold)</span>
+        </label>
+      `;
+    }
+
+    this.settingsEl.innerHTML = `
+      <div class="settings-card" role="dialog" aria-label="Settings">
+        <div class="inv-header">
+          <div>
+            <p class="note-eyebrow">CONFIGURATION</p>
+            <h3>Settings</h3>
+          </div>
+          <button type="button" class="btn-ghost" data-action="close-settings">Done</button>
+        </div>
+        <div class="stabs">
+          ${tabBtn('graphics', 'Graphics')}
+          ${tabBtn('audio', 'Audio')}
+          ${tabBtn('controls', 'Controls')}
+        </div>
+        <div class="sbody">${body}</div>
+      </div>
+    `;
+  }
+
+  private handleSettingsClick(e: Event): void {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    if (target.getAttribute('data-action') === 'close-settings') {
+      this.settingsEl.classList.add('is-hidden');
+      void this.returnTo;
+      return;
+    }
+    const tab = target.getAttribute('data-tab') as SettingsTab | null;
+    if (tab) {
+      this.activeSettingsTab = tab;
+      this.renderSettings();
+      return;
+    }
+    const preset = target.getAttribute('data-preset') as QualityPreset | null;
+    if (preset) {
+      this.settings.setQuality(preset);
+      this.renderSettings();
+    }
+  }
+
+  private handleSettingsInput(e: Event): void {
+    const input = e.target as HTMLInputElement | null;
+    if (!input) return;
+    const range = input.getAttribute('data-range');
+    const val = parseFloat(input.value);
+    if (range === 'res') {
+      this.settings.setResolutionScale(val);
+      this.updateRangeLabel(input, `${Math.round(val * 100)}%`);
+    } else if (range === 'fov') {
+      this.settings.setFov(val);
+      this.updateRangeLabel(input, `${Math.round(val)}°`);
+    } else if (range === 'sens') {
+      this.settings.setMouseSensitivity(val);
+      this.updateRangeLabel(input, `${val.toFixed(1)}×`);
+    }
+
+    const vol = input.getAttribute('data-vol') as
+      | 'master'
+      | 'music'
+      | 'ambience'
+      | 'sfx'
+      | 'voice'
+      | null;
+    if (vol) {
+      this.settings.setVolume(vol, val);
+      this.updateRangeLabel(input, `${Math.round(val * 100)}%`);
+    }
+  }
+
+  private handleSettingsChange(e: Event): void {
+    const input = e.target as HTMLInputElement | null;
+    if (!input) return;
+    const toggle = input.getAttribute('data-toggle');
+    if (toggle === 'reducedMotion') this.settings.setReducedMotion(input.checked);
+    else if (toggle === 'subtitles') this.settings.setSubtitles(input.checked);
+    else if (toggle === 'invertY') this.settings.setInvertY(input.checked);
+    else if (toggle === 'toggleCrouch') this.settings.setToggleCrouch(input.checked);
+    else if (toggle === 'toggleSprint') this.settings.setToggleSprint(input.checked);
+  }
+
+  private updateRangeLabel(input: HTMLInputElement, formatted: string): void {
+    const strong = input.closest('.srow')?.querySelector('strong');
+    if (strong) strong.textContent = formatted;
+  }
+
+  dispose(): void {
+    this.vignetteEl.remove();
+    this.loadingEl.remove();
+    this.mainMenuEl.remove();
+    this.pauseEl.remove();
+    this.settingsEl.remove();
+    this.creditsEl.remove();
+  }
+}

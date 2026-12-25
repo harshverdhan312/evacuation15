@@ -390,6 +390,7 @@ export class AlderwoodStreetScene implements Disposable {
         run: () => {
           // Massive Directive shockwave pulse!
           this.deps.audio.playDirectivePulse();
+          this.deps.bus.emit('camera:shake', { intensity: 0.14, durationSec: 1.3 });
           this.pulseActive = true;
           this.pulseRadius = 1.5;
           (this.shockwaveRing.material as THREE.MeshBasicMaterial).opacity = 0.72;

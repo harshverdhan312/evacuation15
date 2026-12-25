@@ -779,6 +779,301 @@ body,
   color: var(--text-muted);
 }
 
+/* Subtle cinematic framing vignette (zero GPU post-FX cost!) */
+.cinematic-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  background: radial-gradient(circle at center, transparent 58%, rgba(5, 8, 12, 0.42) 100%);
+}
+
+/* Loading Screen */
+.shell-loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #0a0f16;
+  z-index: 90;
+  pointer-events: auto;
+}
+
+.shell-loading.is-hidden,
+.shell-main.is-hidden,
+.shell-pause.is-hidden {
+  display: none;
+}
+
+.loading-inner {
+  text-align: center;
+  width: min(380px, 84vw);
+}
+
+.shell-eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.24em;
+  color: var(--accent-amber);
+}
+
+.shell-wordmark {
+  margin: 0 0 22px;
+  font-size: 2rem;
+  letter-spacing: 0.26em;
+  font-weight: 800;
+}
+
+.loading-bar {
+  height: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.loading-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent-amber);
+  transition: width 0.2s ease;
+}
+
+.loading-label {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+/* Main Menu over live Apartment 4B vista */
+.shell-main {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: clamp(32px, 8vw, 96px);
+  background: linear-gradient(90deg, rgba(8, 12, 18, 0.88) 0%, rgba(8, 12, 18, 0.56) 48%, rgba(8, 12, 18, 0.14) 100%);
+  z-index: 50;
+  pointer-events: auto;
+}
+
+.main-menu-panel {
+  max-width: 480px;
+}
+
+.main-title {
+  margin: 0 0 14px;
+  font-size: clamp(2.4rem, 5.2vw, 3.8rem);
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  line-height: 1.05;
+}
+
+.main-tagline {
+  margin: 0 0 28px;
+  font-size: 0.98rem;
+  line-height: 1.55;
+  color: #c5d0d9;
+}
+
+.main-buttons,
+.pause-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(260px, 100%);
+}
+
+.btn-hero {
+  padding: 13px 22px;
+  font-size: 0.92rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.btn-menu {
+  padding: 11px 18px;
+  background: rgba(18, 24, 32, 0.78);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.86rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.btn-menu:hover {
+  border-color: var(--accent-amber);
+  background: rgba(232, 157, 60, 0.12);
+}
+
+.main-foot {
+  margin: 26px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+}
+
+/* Pause Menu */
+.shell-pause {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 12, 18, 0.64);
+  backdrop-filter: blur(5px);
+  z-index: 45;
+  pointer-events: auto;
+}
+
+.pause-card {
+  width: min(360px, 88vw);
+  padding: 28px 30px;
+  text-align: center;
+  background: rgba(14, 18, 24, 0.92);
+  border: 1px solid var(--border-subtle);
+  border-top: 2px solid var(--accent-amber);
+}
+
+.pause-card h2 {
+  margin: 0 0 20px;
+  letter-spacing: 0.2em;
+  font-size: 1.35rem;
+}
+
+.pause-buttons {
+  width: 100%;
+}
+
+.pause-hint {
+  margin: 18px 0 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  line-height: 1.65;
+}
+
+.pause-hint kbd {
+  padding: 1px 5px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+/* Settings & Credits */
+.settings-card {
+  width: min(500px, 90vw);
+  padding: 24px 26px;
+  background: rgba(14, 18, 24, 0.96);
+  border: 1px solid var(--border-subtle);
+  border-top: 2px solid var(--accent-amber);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+.stabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 18px;
+}
+
+.stab,
+.pbtn {
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.stab.is-active,
+.pbtn.is-active {
+  border-color: var(--accent-amber);
+  color: var(--accent-amber);
+  background: rgba(232, 157, 60, 0.12);
+}
+
+.sbody {
+  display: grid;
+  gap: 14px;
+}
+
+.srow {
+  display: grid;
+  gap: 6px;
+  font-size: 0.82rem;
+}
+
+.srow label {
+  display: flex;
+  justify-content: space-between;
+  color: #dce4eb;
+}
+
+.srow strong {
+  color: var(--accent-amber);
+  font-family: var(--font-mono);
+}
+
+.srow input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent-amber);
+}
+
+.preset-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.scheck {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.8rem;
+  color: #dce4eb;
+  cursor: pointer;
+}
+
+.scheck input {
+  accent-color: var(--accent-amber);
+}
+
+.credits-list {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: 0.82rem;
+}
+
+.credits-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.credits-list span {
+  color: var(--text-muted);
+}
+
+.credits-foot {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+/* Position Objective cleanly at top-left without dev banner in production */
+.hud-objective.is-prod {
+  top: 24px;
+}
+
 #error-root {
   position: fixed;
   inset: 0;

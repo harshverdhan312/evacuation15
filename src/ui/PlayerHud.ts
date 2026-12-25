@@ -31,6 +31,7 @@ export class PlayerHud implements Disposable {
   private readonly bus: EventBus;
   private readonly inventory: InventorySystem;
   private readonly translate: (key: string) => string;
+  private readonly shouldShowSubtitles: () => boolean;
   private readonly onCloseModal: () => void;
   private readonly unsubs: Array<() => void> = [];
 
@@ -50,12 +51,14 @@ export class PlayerHud implements Disposable {
     bus: EventBus,
     inventory: InventorySystem,
     translate: (key: string) => string,
+    shouldShowSubtitles: () => boolean,
     onRequestLock: () => void,
     onCloseModal: () => void
   ) {
     this.bus = bus;
     this.inventory = inventory;
     this.translate = translate;
+    this.shouldShowSubtitles = shouldShowSubtitles;
     this.onCloseModal = onCloseModal;
 
     this.reticle = document.createElement('div');
@@ -72,7 +75,9 @@ export class PlayerHud implements Disposable {
     this.staminaWrap.appendChild(this.staminaFill);
 
     this.objBox = document.createElement('aside');
-    this.objBox.className = 'hud-objective is-hidden';
+    this.objBox.className = import.meta.env.DEV
+      ? 'hud-objective is-hidden'
+      : 'hud-objective is-prod is-hidden';
 
     this.subtitleEl = document.createElement('div');
     this.subtitleEl.className = 'hud-subtitle is-hidden';
@@ -81,23 +86,9 @@ export class PlayerHud implements Disposable {
     this.toastEl.className = 'hud-toast is-hidden';
 
     this.lockOverlay = document.createElement('div');
-    this.lockOverlay.className = 'lock-overlay';
-    this.lockOverlay.innerHTML = `
-      <div class="lock-card">
-        <p class="lock-eyebrow">EVACUATION 15 · APARTMENT 4B</p>
-        <h2>Click to Enter</h2>
-        <p class="lock-controls">
-          <kbd>WASD</kbd> Move &nbsp;·&nbsp; <kbd>E</kbd> Interact &nbsp;·&nbsp;
-          <kbd>F</kbd> Flashlight &nbsp;·&nbsp; <kbd>Tab</kbd> Backpack &nbsp;·&nbsp;
-          <kbd>M</kbd> Mute &nbsp;·&nbsp; <kbd>F5</kbd>/<kbd>F9</kbd> Save/Load
-        </p>
-      </div>
-    `;
-    this.lockOverlay.addEventListener('click', () => {
-      if (!this.hasOpenModal) {
-        onRequestLock();
-      }
-    });
+    this.lockOverlay.className = 'lock-overlay is-hidden';
+    this.lockOverlay.innerHTML = '';
+    void onRequestLock;
 
     this.inventoryOverlay = document.createElement('div');
     this.inventoryOverlay.className = 'modal-overlay is-hidden';
@@ -194,8 +185,6 @@ export class PlayerHud implements Disposable {
         this.fadeCurtain.style.opacity = String(Math.max(0, Math.min(1, opacity)));
       }),
       bus.on('input:pointerLockChanged', ({ locked }) => {
-        const hideLock = locked || this.hasOpenModal;
-        this.lockOverlay.classList.toggle('is-hidden', hideLock);
         this.reticle.classList.toggle('is-visible', locked);
         if (!locked) {
           this.promptEl.classList.add('is-hidden');
@@ -234,6 +223,7 @@ export class PlayerHud implements Disposable {
         }
       }),
       bus.on('narrative:subtitle', ({ speaker, text, durationSec }) => {
+        if (!this.shouldShowSubtitles()) return;
         this.subtitleEl.innerHTML = speaker
           ? `<strong>${escapeHtml(speaker)}</strong> ${escapeHtml(text)}`
           : escapeHtml(text);

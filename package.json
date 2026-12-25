@@ -1,9 +1,9 @@
 {
   "name": "evacuation-15",
-  "version": "0.1.0-m1",
+  "version": "0.1.0-prologue",
   "private": true,
   "type": "module",
-  "description": "EVACUATION 15 — Browser-based first-person 3D sci-fi survival adventure (Milestone 1 Core Shell)",
+  "description": "EVACUATION 15 — Browser-based first-person 3D sci-fi survival adventure (Playable Prologue v0.1.0)",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

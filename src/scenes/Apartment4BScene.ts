@@ -393,8 +393,31 @@ export class Apartment4BScene implements Disposable {
     this.streetStrobeRed = chopperRefs.redLight;
     this.streetStrobeBlue = chopperRefs.blueLight;
 
+    // Subtle sunlit dust motes drifting across living room light shaft.
+    this.buildDustMotes();
+
     this.assets.trackObject3D(SCENE_SCOPE, this.scene);
     this.applyQuality(deps.initialPreset);
+  }
+
+  private buildDustMotes(): void {
+    const count = 90;
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 9.5;
+      pos[i * 3 + 1] = 0.6 + Math.random() * 2.1;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 7.2;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const m = new THREE.PointsMaterial({
+      color: '#f2e8d5',
+      size: 0.036,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+    });
+    this.scene.add(new THREE.Points(g, m));
   }
 
   applyQuality(preset: QualityPresetConfig): void {

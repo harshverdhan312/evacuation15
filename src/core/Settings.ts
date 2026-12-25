@@ -168,6 +168,25 @@ export class Settings {
     this.bus.emit('settings:updated', {});
   }
 
+  setSubtitles(enabled: boolean): void {
+    if (this.data.subtitles === enabled) return;
+    this.data = { ...this.data, subtitles: enabled };
+    this.saveBootHints();
+    this.bus.emit('settings:updated', {});
+  }
+
+  setVolume(
+    channel: 'master' | 'music' | 'ambience' | 'sfx' | 'voice',
+    value: number
+  ): void {
+    const v = clamp(value, 0, 1);
+    const key = `${channel}Volume` as const;
+    if (this.data[key] === v) return;
+    this.data = { ...this.data, [key]: v };
+    this.saveBootHints();
+    this.bus.emit('settings:updated', {});
+  }
+
   private loadBootHints(recommendedPreset: QualityPreset): GameSettingsData {
     const defaults = createDefaultSettings(recommendedPreset);
     try {

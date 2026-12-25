@@ -62,6 +62,9 @@ export class PlayerController implements Disposable {
   private readonly flashlightTarget: THREE.Object3D;
   private flashlightOn = false;
   private hasFlashlightFn: () => boolean = () => false;
+  private shakeIntensity = 0;
+  private shakeTimer = 0;
+  private shakeDuration = 0;
 
   constructor(
     physics: PhysicsWorld,
@@ -139,6 +142,13 @@ export class PlayerController implements Disposable {
     this.flashlightOn = next;
     this.flashlightLight.intensity = next ? 9.5 : 0;
     this.bus.emit('player:flashlightChanged', { on: next, available: allowed });
+  }
+
+  addShake(intensity: number, durationSec: number): void {
+    if (this.settings.current.reducedMotion) return;
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    this.shakeDuration = Math.max(0.05, durationSec);
+    this.shakeTimer = this.shakeDuration;
   }
 
   getLookAngles(): { yaw: number; pitch: number } {
@@ -448,9 +458,20 @@ export class PlayerController implements Disposable {
     const sinY = Math.sin(this.yaw);
     const cosY = Math.cos(this.yaw);
 
+    let shakeX = 0;
+    let shakeY = 0;
+    if (this.shakeTimer > 0 && !this.settings.current.reducedMotion) {
+      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      const decay = this.shakeTimer / Math.max(0.05, this.shakeDuration);
+      const amp = this.shakeIntensity * decay;
+      shakeX = (Math.random() * 2 - 1) * amp;
+      shakeY = (Math.random() * 2 - 1) * amp;
+      if (this.shakeTimer === 0) this.shakeIntensity = 0;
+    }
+
     this.camera.position.set(
-      this.feetX + cosY * bobX,
-      this.feetY + baseEye + bobY + this.landingDip,
+      this.feetX + cosY * bobX + shakeX,
+      this.feetY + baseEye + bobY + this.landingDip + shakeY,
       this.feetZ - sinY * bobX
     );
 

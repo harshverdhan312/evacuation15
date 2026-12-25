@@ -42,6 +42,8 @@ export interface GameEventMap {
   'audio:toggleMute': Record<string, never>;
   'prologue:complete': Record<string, never>;
   'prologue:replay': Record<string, never>;
+  'camera:shake': { intensity: number; durationSec: number };
+  'menu:action': { action: 'play' | 'continue' | 'new_game' | 'resume' | 'restart' | 'main_menu' };
   'narrative:flagSet': { key: string; value: boolean | number | string };
   'narrative:subtitle': { speaker?: string; text: string; durationSec: number };
   'objective:updated': {
