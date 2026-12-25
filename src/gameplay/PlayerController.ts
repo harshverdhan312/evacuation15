@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { PLAYER_TUNING, PlayerMotor } from './PlayerMotor';
+import { ViewmodelRig } from './ViewmodelRig';
 import type { EventBus } from '@/core/EventBus';
 import type { Settings } from '@/core/Settings';
 import type { Disposable, SurfaceType } from '@/core/Types';
@@ -58,6 +59,7 @@ export class PlayerController implements Disposable {
   private spawnYaw = 0;
 
   private readonly lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly viewmodel: ViewmodelRig;
   private readonly flashlightLight: THREE.SpotLight;
   private readonly flashlightTarget: THREE.Object3D;
   private flashlightOn = false;
@@ -124,7 +126,27 @@ export class PlayerController implements Disposable {
     this.camera.add(this.flashlightTarget);
     this.flashlightLight.target = this.flashlightTarget;
 
+    // Dan's visible first-person forearms & hands!
+    this.viewmodel = new ViewmodelRig();
+    this.camera.add(this.viewmodel.root);
+
     this.syncCamera(0);
+  }
+
+  setViewmodelVisible(visible: boolean): void {
+    this.viewmodel.root.visible = visible;
+  }
+
+  setViewmodelGraft(unlocked: boolean, flaring: boolean): void {
+    this.viewmodel.setGraftState(unlocked, flaring);
+  }
+
+  triggerHandReach(): void {
+    this.viewmodel.triggerReach();
+  }
+
+  triggerPulseKick(): void {
+    this.viewmodel.triggerPulseKick();
   }
 
   setFlashlightPredicate(fn: () => boolean): void {
@@ -488,9 +510,20 @@ export class PlayerController implements Disposable {
       this.camera.fov = nextFov;
       this.camera.updateProjectionMatrix();
     }
+
+    // Keep Dan's visible arms/hands, flashlight grip & Graft veins synced cleanly!
+    this.viewmodel.setFlashlight(this.hasFlashlightFn(), this.flashlightOn);
+    this.viewmodel.update(
+      dt,
+      this.lastSpeed,
+      this.grounded,
+      this.motor.sprinting,
+      this.settings.current.reducedMotion
+    );
   }
 
   dispose(): void {
+    this.viewmodel.root.removeFromParent();
     this.flashlightLight.removeFromParent();
     this.flashlightTarget.removeFromParent();
     this.physics.removeCharacterController(this.controller);

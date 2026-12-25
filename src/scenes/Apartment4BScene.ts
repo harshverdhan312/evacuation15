@@ -396,8 +396,54 @@ export class Apartment4BScene implements Disposable {
     // Subtle sunlit dust motes drifting across living room light shaft.
     this.buildDustMotes();
 
+    // Lived-in architectural trim (baseboards, window mullions, linen curtains).
+    this.buildArchitecturalDetails();
+
     this.assets.trackObject3D(SCENE_SCOPE, this.scene);
     this.applyQuality(deps.initialPreset);
+  }
+
+  private buildArchitecturalDetails(): void {
+    // Soft linen curtains flanking the balcony glass sliding door.
+    const curtainMat = new THREE.MeshStandardMaterial({
+      color: '#d8d2c7',
+      roughness: 0.94,
+    });
+    for (const cx of [0.42, 2.68]) {
+      const drape = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.18, 2.55, 8),
+        curtainMat
+      );
+      drape.position.set(cx, 1.45, -4.1);
+      drape.scale.set(1.2, 1.0, 0.65);
+      this.scene.add(drape);
+    }
+    // Curtain rod.
+    const rod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.022, 0.022, 2.65, 8),
+      new THREE.MeshStandardMaterial({ color: '#2b2f35', metalness: 0.7, roughness: 0.35 })
+    );
+    rod.rotation.z = Math.PI * 0.5;
+    rod.position.set(1.55, 2.75, -4.1);
+    this.scene.add(rod);
+
+    // Dark walnut baseboard trims grounding every main wall cleanly.
+    const trimMat = new THREE.MeshStandardMaterial({ color: '#3b2b1f', roughness: 0.72 });
+    const baseSpecs: Array<[number, number, number, number, number]> = [
+      [-5.48, 0.06, 0, 0.05, 8.5],
+      [5.48, 0.06, 0, 0.05, 8.5],
+      [-2.8, 0.06, 4.22, 5.4, 0.05],
+      [3.3, 0.06, 4.22, 4.4, 0.05],
+    ];
+    for (const [x, y, z, w, d] of baseSpecs) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d), trimMat);
+      b.position.set(x, y, z);
+      this.scene.add(b);
+    }
+
+    // Minimalist framed skyline print above sofa area.
+    this.addVisualBox([-0.71, 1.72, -2.5], [0.04, 0.72, 1.15], '#24292e', 0.4);
+    this.addVisualBox([-0.69, 1.72, -2.5], [0.03, 0.58, 1.0], '#5a7085', 0.75);
   }
 
   private buildDustMotes(): void {

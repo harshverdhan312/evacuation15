@@ -3,11 +3,19 @@ import type { EventBus } from '@/core/EventBus';
 import type { Disposable, QualityPresetConfig, SurfaceType } from '@/core/Types';
 import type { AssetManager } from '@/engine/AssetManager';
 import type { AudioManager } from '@/engine/AudioManager';
+import {
+  buildHumanCharacter,
+  updateHumanIdle,
+  updateHumanWalk,
+  type ArticulatedHuman,
+} from '@/engine/CharacterFactory';
 import type { PhysicsWorld } from '@/engine/PhysicsWorld';
 import {
   makeSkylineWindowTexture,
   makeSmokePuffTexture,
+  makeWetAsphaltRoughnessTexture,
 } from '@/engine/ProceduralTextures';
+import { buildDetailedVehicle } from '@/engine/VehicleFactory';
 import type { NarrativeSystem } from '@/gameplay/NarrativeSystem';
 
 const SCENE_SCOPE = 'scene:alderwood_street';
@@ -24,12 +32,7 @@ export interface StreetDeps {
 }
 
 interface StreetNpc {
-  group: THREE.Group;
-  head: THREE.Object3D;
-  armL: THREE.Object3D;
-  armR: THREE.Object3D;
-  legL: THREE.Object3D;
-  legR: THREE.Object3D;
+  human: ArticulatedHuman;
   mode: 'walk' | 'officer' | 'idle';
   baseX: number;
   baseZ: number;
@@ -105,9 +108,29 @@ export class AlderwoodStreetScene implements Disposable {
 
     const winTex = this.assets.track(SCENE_SCOPE, makeSkylineWindowTexture());
     const smokeTex = this.assets.track(SCENE_SCOPE, makeSmokePuffTexture());
+    const puddleRough = this.assets.track(
+      SCENE_SCOPE,
+      makeWetAsphaltRoughnessTexture(6, 10)
+    );
 
-    // --- 1. ROADWAY & SIDEWALKS (bounded naturally by buildings & barricades) ---
-    this.addStaticBox([0, -0.25, -10], [42, 0.5, 68], '#2d333a', 'asphalt', 0.42, 0.12);
+    // --- 1. ROADWAY (wet puddle roughness!) & SIDEWALKS ---
+    const roadMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(42, 0.5, 68),
+      new THREE.MeshStandardMaterial({
+        color: '#2c323a',
+        roughness: 0.9,
+        roughnessMap: puddleRough,
+        metalness: 0.16,
+      })
+    );
+    roadMesh.position.set(0, -0.25, -10);
+    roadMesh.receiveShadow = true;
+    this.scene.add(roadMesh);
+    this.physics.addStaticBox(SCENE_SCOPE, {
+      center: { x: 0, y: -0.25, z: -10 },
+      halfExtents: { x: 21, y: 0.25, z: 34 },
+      surface: 'asphalt',
+    });
     // Left & right raised concrete sidewalks.
     this.addStaticBox([-10.5, 0.08, -8], [7.0, 0.24, 58], '#7c8187', 'concrete', 0.85);
     this.addStaticBox([10.5, 0.08, -8], [7.0, 0.24, 58], '#7c8187', 'concrete', 0.85);
@@ -288,37 +311,31 @@ export class AlderwoodStreetScene implements Disposable {
       if (puff.position.y > 32) puff.position.y = 3;
     }
 
-    // NPC animation (freeze & point/look upward during cliffhanger!).
+    // NPC animation (natural breathing/blinking/gait -> synchronized skyward freeze!).
     for (const npc of this.npcs) {
+      updateHumanIdle(npc.human, fixedDt, this.elapsed, npc.phase);
       if (this.cliffhangerStarted) {
-        npc.head.rotation.x = THREE.MathUtils.lerp(npc.head.rotation.x, -0.68, fixedDt * 3.5);
-        npc.armR.rotation.x = THREE.MathUtils.lerp(npc.armR.rotation.x, -1.9, fixedDt * 3.0);
-        npc.legL.rotation.x = THREE.MathUtils.lerp(npc.legL.rotation.x, 0, fixedDt * 4);
-        npc.legR.rotation.x = THREE.MathUtils.lerp(npc.legR.rotation.x, 0, fixedDt * 4);
-        npc.group.rotation.y = THREE.MathUtils.lerp(npc.group.rotation.y, 0, fixedDt * 2.5);
+        npc.human.head.rotation.x = THREE.MathUtils.lerp(npc.human.head.rotation.x, -0.62, fixedDt * 3.2);
+        npc.human.armR.rotation.x = THREE.MathUtils.lerp(npc.human.armR.rotation.x, -2.05, fixedDt * 2.8);
+        npc.human.forearmR.rotation.x = THREE.MathUtils.lerp(npc.human.forearmR.rotation.x, -0.2, fixedDt * 2.8);
+        npc.human.legL.rotation.x = THREE.MathUtils.lerp(npc.human.legL.rotation.x, 0, fixedDt * 4);
+        npc.human.legR.rotation.x = THREE.MathUtils.lerp(npc.human.legR.rotation.x, 0, fixedDt * 4);
+        npc.human.group.rotation.y = THREE.MathUtils.lerp(npc.human.group.rotation.y, 0, fixedDt * 2.5);
         continue;
       }
 
       if (npc.mode === 'walk') {
         npc.phase += fixedDt * npc.walkSpeed * 2.4;
-        npc.group.position.z += npc.walkDir * npc.walkSpeed * fixedDt;
-        if (Math.abs(npc.group.position.z - npc.baseZ) > npc.walkRange) {
+        npc.human.group.position.z += npc.walkDir * npc.walkSpeed * fixedDt;
+        if (Math.abs(npc.human.group.position.z - npc.baseZ) > npc.walkRange) {
           npc.walkDir *= -1;
         }
-        npc.group.rotation.y = npc.walkDir < 0 ? 0 : Math.PI;
-        npc.legL.rotation.x = Math.sin(npc.phase) * 0.45;
-        npc.legR.rotation.x = -Math.sin(npc.phase) * 0.45;
-        npc.armL.rotation.x = -Math.sin(npc.phase) * 0.3;
-        npc.armR.rotation.x = Math.sin(npc.phase) * 0.3;
+        npc.human.group.rotation.y = npc.walkDir < 0 ? 0 : Math.PI;
+        updateHumanWalk(npc.human, npc.phase);
       } else if (npc.mode === 'officer') {
-        npc.phase += fixedDt * 3.4;
-        npc.armR.rotation.z = -0.6 + Math.sin(npc.phase) * 0.45;
-        npc.head.rotation.y = Math.sin(this.elapsed * 0.8) * 0.3;
-      } else {
-        npc.phase += fixedDt * 1.8;
-        npc.head.rotation.y = Math.sin(npc.phase) * 0.38;
-        npc.group.position.y =
-          npc.group.position.y * 0.9 + Math.sin(npc.phase * 1.2) * 0.008;
+        npc.phase += fixedDt * 3.2;
+        npc.human.armR.rotation.z = -0.85 + Math.sin(npc.phase) * 0.42;
+        npc.human.forearmR.rotation.x = -0.45;
       }
     }
 
@@ -475,56 +492,15 @@ export class AlderwoodStreetScene implements Disposable {
     rotY: number,
     type: 'police' | 'ambulance'
   ): void {
-    const g = new THREE.Group();
-    g.position.set(x, 0, z);
-    g.rotation.y = rotY;
-
     const isAmb = type === 'ambulance';
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: isAmb ? '#dfe5ea' : '#1b2430',
-      roughness: 0.38,
-      metalness: 0.4,
-    });
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(isAmb ? 2.4 : 2.05, isAmb ? 2.3 : 1.0, isAmb ? 5.6 : 4.5),
-      bodyMat
-    );
-    base.position.y = isAmb ? 1.45 : 0.78;
-    g.add(base);
+    const veh = buildDetailedVehicle({ type });
+    veh.group.position.set(x, 0, z);
+    veh.group.rotation.y = rotY;
+    this.scene.add(veh.group);
+    if (veh.redBarMat) this.strobeMatsRed.push(veh.redBarMat);
+    if (veh.blueBarMat) this.strobeMatsBlue.push(veh.blueBarMat);
+    this.headlightMats.push(veh.headlightMat);
 
-    if (!isAmb) {
-      const cabin = new THREE.Mesh(
-        new THREE.BoxGeometry(1.75, 0.62, 2.2),
-        new THREE.MeshStandardMaterial({ color: '#cfd6dc', roughness: 0.35 })
-      );
-      cabin.position.set(0, 1.56, -0.2);
-      g.add(cabin);
-    }
-
-    const rMat = new THREE.MeshStandardMaterial({ color: '#381012', emissive: '#ff2e3a', emissiveIntensity: 0 });
-    const bMat = new THREE.MeshStandardMaterial({ color: '#102138', emissive: '#2e7bff', emissiveIntensity: 0 });
-    this.strobeMatsRed.push(rMat);
-    this.strobeMatsBlue.push(bMat);
-    const barY = isAmb ? 2.68 : 1.94;
-    const barR = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.16, 0.24), rMat);
-    barR.position.set(-0.34, barY, 0.2);
-    const barB = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.16, 0.24), bMat);
-    barB.position.set(0.34, barY, 0.2);
-    g.add(barR, barB);
-
-    const hlMat = new THREE.MeshStandardMaterial({
-      color: '#fff6de',
-      emissive: '#ffe9b8',
-      emissiveIntensity: 2.8,
-    });
-    this.headlightMats.push(hlMat);
-    for (const sx of [-0.65, 0.65]) {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.08), hlMat);
-      hl.position.set(sx, 0.78, isAmb ? 2.8 : 2.26);
-      g.add(hl);
-    }
-
-    this.scene.add(g);
     this.physics.addStaticBox(SCENE_SCOPE, {
       center: { x, y: 1.0, z },
       halfExtents: { x: isAmb ? 1.25 : 1.05, y: 1.1, z: isAmb ? 2.8 : 2.25 },
@@ -534,30 +510,13 @@ export class AlderwoodStreetScene implements Disposable {
   }
 
   private buildCivilianCar(x: number, z: number, rotY: number, color: string): void {
-    const g = new THREE.Group();
-    g.position.set(x, 0, z);
-    g.rotation.y = rotY;
-    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.48, metalness: 0.35 });
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.92, 4.2), mat);
-    base.position.y = 0.72;
-    g.add(base);
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.58, 2.0), mat);
-    cab.position.set(0, 1.42, -0.15);
-    g.add(cab);
+    const veh = buildDetailedVehicle({ type: 'sedan', color });
+    veh.group.position.set(x, 0, z);
+    veh.group.rotation.y = rotY;
+    this.scene.add(veh.group);
+    this.headlightMats.push(veh.headlightMat);
+    if (veh.hazardMat) this.hazardMats.push(veh.hazardMat);
 
-    const hzMat = new THREE.MeshStandardMaterial({
-      color: '#4a2b0d',
-      emissive: '#ff9a2e',
-      emissiveIntensity: 0,
-    });
-    this.hazardMats.push(hzMat);
-    for (const sx of [-0.65, 0.65]) {
-      const hz = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.08), hzMat);
-      hz.position.set(sx, 0.75, 2.11);
-      g.add(hz);
-    }
-
-    this.scene.add(g);
     this.physics.addStaticBox(SCENE_SCOPE, {
       center: { x, y: 0.9, z },
       halfExtents: { x: 1.0, y: 0.9, z: 2.1 },
@@ -592,41 +551,18 @@ export class AlderwoodStreetScene implements Disposable {
     walkSpeed: number,
     walkRange: number
   ): StreetNpc {
-    const group = new THREE.Group();
-    group.position.set(x, y, z);
+    const human = buildHumanCharacter({
+      jacketColor: jacketHex,
+      skinColor: skinHex,
+      hairColor: mode === 'officer' ? '#1c1816' : Math.random() > 0.5 ? '#261e19' : '#4a372a',
+      hairStyle: mode === 'officer' ? 'cap' : Math.random() > 0.5 ? 'bob' : 'short',
+      accentStripe: mode === 'officer' ? 'police_badge' : 'none',
+    });
+    human.group.position.set(x, y, z);
+    this.scene.add(human.group);
 
-    const coatMat = new THREE.MeshStandardMaterial({ color: jacketHex, roughness: 0.85 });
-    const pantsMat = new THREE.MeshStandardMaterial({ color: '#222830', roughness: 0.9 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.65 });
-
-    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.8, 0.14), pantsMat);
-    legL.position.set(-0.09, 0.4, 0);
-    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.8, 0.14), pantsMat);
-    legR.position.set(0.09, 0.4, 0);
-    group.add(legL, legR);
-
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.58, 0.24), coatMat);
-    torso.position.y = 1.1;
-    group.add(torso);
-
-    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.52, 0.11), coatMat);
-    armL.position.set(-0.27, 1.12, 0);
-    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.52, 0.11), coatMat);
-    armR.position.set(0.27, 1.12, 0);
-    group.add(armL, armR);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 12), skinMat);
-    head.position.y = 1.56;
-    group.add(head);
-
-    this.scene.add(group);
     return {
-      group,
-      head,
-      armL,
-      armR,
-      legL,
-      legR,
+      human,
       mode,
       baseX: x,
       baseZ: z,

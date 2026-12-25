@@ -4,6 +4,11 @@ import type { Disposable, QualityPresetConfig, SurfaceType } from '@/core/Types'
 import type { AssetManager } from '@/engine/AssetManager';
 import type { AudioManager } from '@/engine/AudioManager';
 import {
+  buildHumanCharacter,
+  updateHumanIdle,
+  type ArticulatedHuman,
+} from '@/engine/CharacterFactory';
+import {
   INTERACTABLE_SENSOR_GROUPS,
   type PhysicsWorld,
 } from '@/engine/PhysicsWorld';
@@ -94,7 +99,8 @@ export class Ch2EvacuationScene implements Disposable {
   private readonly scanBeams: THREE.Mesh[] = [];
   private readonly smokePuffs: THREE.Mesh[] = [];
   private readonly radioBeaconMat: THREE.MeshStandardMaterial;
-  private readonly marcusArm: THREE.Object3D;
+  private readonly mayaHuman: ArticulatedHuman;
+  private readonly marcusHuman: ArticulatedHuman;
   private readonly strobeMatsRed: THREE.MeshStandardMaterial[] = [];
   private readonly strobeMatsBlue: THREE.MeshStandardMaterial[] = [];
 
@@ -227,7 +233,17 @@ export class Ch2EvacuationScene implements Disposable {
     this.scene.add(new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.2, 0.25), bMat).translateX(5.3).translateY(3.15).translateZ(-11.2));
 
     // --- 4. MAYA LIN (Optional survivor trust choice!) ---
-    this.buildCharacter(2.6, 0, -13.0, '#395a63');
+    this.mayaHuman = buildHumanCharacter({
+      jacketColor: '#36616c',
+      shirtColor: '#e4eaed',
+      pantsColor: '#253138',
+      skinColor: '#e0b99e',
+      hairStyle: 'ponytail',
+      accentStripe: 'nurse_scrubs',
+      scale: 0.96,
+    });
+    this.mayaHuman.group.position.set(2.6, 0, -13.0);
+    this.scene.add(this.mayaHuman.group);
     deps.interaction.register(
       new ActionSensor({
         id: 'ch2_maya_npc',
@@ -257,8 +273,17 @@ export class Ch2EvacuationScene implements Disposable {
     );
 
     // --- 5. MARCUS HALE & FREIGHT YARD DETOUR GATE ---
-    const marcus = this.buildCharacter(-3.4, 0, -23.5, '#c97b2c'); // Hi-vis transit vest!
-    this.marcusArm = marcus.armR;
+    this.marcusHuman = buildHumanCharacter({
+      jacketColor: '#c97b2c',
+      shirtColor: '#d0d6dc',
+      pantsColor: '#283038',
+      skinColor: '#b58767',
+      hairStyle: 'short',
+      accentStripe: 'hi_vis',
+      scale: 1.03,
+    });
+    this.marcusHuman.group.position.set(-3.4, 0, -23.5);
+    this.scene.add(this.marcusHuman.group);
     deps.interaction.register(
       new ActionSensor({
         id: 'ch2_marcus_npc',
@@ -388,7 +413,10 @@ export class Ch2EvacuationScene implements Disposable {
     }
 
     this.radioBeaconMat.emissiveIntensity = 1.2 + Math.sin(this.elapsed * 4.2) * 1.1;
-    this.marcusArm.rotation.z = -0.5 + Math.sin(this.elapsed * 2.8) * 0.25;
+    updateHumanIdle(this.mayaHuman, fixedDt, this.elapsed, 0.4);
+    updateHumanIdle(this.marcusHuman, fixedDt, this.elapsed, 1.8);
+    this.marcusHuman.armR.rotation.z = -0.62 + Math.sin(this.elapsed * 2.6) * 0.25;
+    this.marcusHuman.forearmR.rotation.x = -0.45;
 
     const cycle = this.elapsed % 1.2;
     const redOn = cycle < 0.14 || (cycle > 0.24 && cycle < 0.36);
@@ -410,22 +438,6 @@ export class Ch2EvacuationScene implements Disposable {
       this.deps.audio.setTension(0.78);
       this.deps.narrative.showSubtitle(this.deps.t('sub.ch2_sighting'), 4.8, 'DAN');
     }
-  }
-
-  private buildCharacter(x: number, y: number, z: number, coatHex: string): { armR: THREE.Object3D } {
-    const g = new THREE.Group();
-    g.position.set(x, y, z);
-    const coat = new THREE.MeshStandardMaterial({ color: coatHex, roughness: 0.82 });
-    const pants = new THREE.MeshStandardMaterial({ color: '#222830', roughness: 0.9 });
-    const skin = new THREE.MeshStandardMaterial({ color: '#d4b096', roughness: 0.65 });
-    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.82, 0.22), pants).translateY(0.41));
-    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.56, 0.24), coat).translateY(1.1));
-    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 12), skin).translateY(1.56));
-    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.52, 0.11), coat);
-    armR.position.set(0.28, 1.15, 0);
-    g.add(armR);
-    this.scene.add(g);
-    return { armR };
   }
 
   private addStaticBox(

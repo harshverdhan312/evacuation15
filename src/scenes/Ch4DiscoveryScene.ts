@@ -226,9 +226,14 @@ export class Ch4DiscoveryScene implements Disposable {
     vHead.scale.set(0.85, 1.25, 1.1);
     vHead.position.y = 1.62;
     this.vaelGroup.add(vHead);
+    // Elongated harmonic eyes & ribbed shoulder fins.
+    for (const sx of [-1, 1]) {
+      this.vaelGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), this.vaelVeinMat).translateX(sx * 0.09).translateY(1.66).translateZ(0.2));
+      this.vaelGroup.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.48, 5, 8), carapace).translateX(sx * 0.32).translateY(1.38).rotateZ(sx * -0.55));
+      this.vaelGroup.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.42, 5, 8), carapace).translateX(sx * 0.42).translateY(0.95).rotateZ(sx * -0.25));
+    }
     this.vaelGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.035, 8, 20), this.vaelVeinMat).translateY(1.05));
-    this.vaelGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 0.08), carapace).translateX(-0.34).translateY(0.95).rotateZ(0.32));
-    this.vaelGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 0.08), carapace).translateX(0.34).translateY(0.95).rotateZ(-0.32));
+    this.vaelGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.02, 6, 18), this.vaelVeinMat).translateY(1.26));
     this.scene.add(this.vaelGroup);
 
     // Floating holographic Remnant glyph ring!

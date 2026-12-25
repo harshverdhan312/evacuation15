@@ -235,3 +235,33 @@ export function makeStickyNotesTexture(): THREE.CanvasTexture {
   }
   return finalizeTexture(canvas, 1, 1);
 }
+
+/**
+ * Wet slate asphalt roughness map so streetlights & police strobes shimmer
+ * naturally across rain-damp street puddles.
+ */
+export function makeWetAsphaltRoughnessTexture(repeatX = 4, repeatY = 6): THREE.CanvasTexture {
+  const { canvas, ctx } = createCanvas(256);
+  if (ctx) {
+    ctx.fillStyle = '#d4d4d4'; // Matte dry asphalt
+    ctx.fillRect(0, 0, 256, 256);
+    // Subtle dark glossy puddle patches.
+    const puddles: Array<[number, number, number]> = [
+      [72, 80, 48],
+      [182, 162, 54],
+      [110, 214, 34],
+      [205, 58, 30],
+    ];
+    for (const [x, y, r] of puddles) {
+      const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+      g.addColorStop(0, '#2a2a2a');
+      g.addColorStop(0.65, '#4c4c4c');
+      g.addColorStop(1, 'rgba(212,212,212,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  return finalizeTexture(canvas, repeatX, repeatY);
+}

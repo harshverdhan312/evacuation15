@@ -4,6 +4,11 @@ import type { Disposable, QualityPresetConfig, SurfaceType } from '@/core/Types'
 import type { AssetManager } from '@/engine/AssetManager';
 import type { AudioManager } from '@/engine/AudioManager';
 import {
+  buildHumanCharacter,
+  updateHumanIdle,
+  type ArticulatedHuman,
+} from '@/engine/CharacterFactory';
+import {
   INTERACTABLE_SENSOR_GROUPS,
   type PhysicsWorld,
 } from '@/engine/PhysicsWorld';
@@ -106,8 +111,7 @@ export class BuildingInteriorScene implements Disposable {
   private readonly keyLight: THREE.DirectionalLight;
   private readonly flickerLight: THREE.PointLight;
   private readonly flickerMat: THREE.MeshStandardMaterial;
-  private readonly mayaGroup: THREE.Group;
-  private readonly mayaArm: THREE.Object3D;
+  private readonly mayaHuman: ArticulatedHuman;
   private readonly lobbyStrobeRed: THREE.PointLight;
   private readonly lobbyStrobeBlue: THREE.PointLight;
   private readonly outsideRedMat: THREE.MeshStandardMaterial;
@@ -174,12 +178,21 @@ export class BuildingInteriorScene implements Disposable {
 
     // Apt 4B closed door behind player.
     this.addDoorDeco(-6.5, 1.33, '#5c3c2a', '4B', Math.PI);
-    // Apt 4A open-frame recess & Maya Lin!
+    // Apt 4A open-frame recess & sculpted Maya Lin!
     this.addDoorDeco(-2.8, -1.33, '#56392a', '4A', 0);
-    const mayaRefs = this.buildMaya(-2.75, 0, -0.82);
-    this.mayaGroup = mayaRefs.group;
-    this.mayaArm = mayaRefs.arm;
-    this.scene.add(this.mayaGroup);
+    this.mayaHuman = buildHumanCharacter({
+      jacketColor: '#36616c',
+      shirtColor: '#e4eaed',
+      pantsColor: '#253138',
+      skinColor: '#e0b99e',
+      hairColor: '#1a1514',
+      hairStyle: 'ponytail',
+      accentStripe: 'nurse_scrubs',
+      scale: 0.96,
+    });
+    this.mayaHuman.group.position.set(-2.75, 0, -0.82);
+    this.mayaHuman.group.rotation.y = -Math.PI * 0.32;
+    this.scene.add(this.mayaHuman.group);
 
     // Apt 4C ajar door + spilled grocery bag storytelling!
     this.addVisualBox(-9.5, 1.1, -1.25, [1.05, 2.2, 0.08], '#4e3528', 0.72, 0, undefined, 0.4);
@@ -282,9 +295,10 @@ export class BuildingInteriorScene implements Disposable {
     this.flickerLight.intensity = dim ? 1.1 : 5.2;
     this.flickerMat.emissiveIntensity = dim ? 0.35 : 2.2;
 
-    // Subtle anxious breathing + gesturing for Maya.
-    this.mayaGroup.position.y = Math.sin(this.elapsed * 2.2) * 0.015;
-    this.mayaArm.rotation.x = -0.35 + Math.sin(this.elapsed * 3.1) * 0.14;
+    // Natural breathing, blinking & anxious gesturing for Maya Lin!
+    updateHumanIdle(this.mayaHuman, fixedDt, this.elapsed);
+    this.mayaHuman.armR.rotation.x = -0.78 + Math.sin(this.elapsed * 2.6) * 0.14;
+    this.mayaHuman.forearmR.rotation.x = -0.55;
 
     // Maya proximity trigger (fires once with live spoken voice!).
     if (!this.mayaSpoken && playerPos[1] > -1.0 && playerPos[0] > -4.6) {
@@ -337,43 +351,6 @@ export class BuildingInteriorScene implements Disposable {
         );
       }
     }
-  }
-
-  private buildMaya(x: number, y: number, z: number): {
-    group: THREE.Group;
-    arm: THREE.Object3D;
-  } {
-    const group = new THREE.Group();
-    group.position.set(x, y, z);
-
-    const coatMat = new THREE.MeshStandardMaterial({ color: '#395a63', roughness: 0.82 }); // Teal scrub/jacket
-    const pantsMat = new THREE.MeshStandardMaterial({ color: '#272e35', roughness: 0.9 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: '#d8b49c', roughness: 0.65 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: '#1b1715', roughness: 0.7 });
-
-    const legs = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.84, 0.22), pantsMat);
-    legs.position.y = 0.42;
-    group.add(legs);
-
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.56, 0.24), coatMat);
-    torso.position.y = 1.12;
-    group.add(torso);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 14), skinMat);
-    head.position.y = 1.56;
-    group.add(head);
-
-    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.28), hairMat);
-    hair.position.set(0, 1.62, -0.02);
-    group.add(hair);
-
-    // Expressive raised warning arm.
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.52, 0.1), coatMat);
-    arm.position.set(-0.26, 1.24, 0.14);
-    group.add(arm);
-
-    group.rotation.y = -Math.PI * 0.32;
-    return { group, arm };
   }
 
   private buildStairwell(startX: number, topY: number, deps: BldgInteriorDeps): void {

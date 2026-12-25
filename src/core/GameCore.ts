@@ -196,6 +196,15 @@ export class GameCore implements Disposable {
         this.audio.unlock();
         this.transitionToStreet();
       }),
+      this.bus.on('ability:stateChanged', (snap) => {
+        this.player?.setViewmodelGraft(
+          snap.unlocked,
+          snap.perceptionActive || snap.shieldActive || snap.telekinesisHolding
+        );
+      }),
+      this.bus.on('ability:pulseFired', () => {
+        this.player?.triggerPulseKick();
+      }),
       this.bus.on('camera:shake', ({ intensity, durationSec }) => {
         this.player?.addShake(intensity, durationSec);
       }),
@@ -946,6 +955,9 @@ export class GameCore implements Disposable {
       this.bus.emit('note:close', {});
       return;
     }
+    if (e.code === 'KeyE' && !this.hud?.hasOpenModal && this.input.isPointerLocked) {
+      this.player?.triggerHandReach();
+    }
     if (e.code === 'Escape' && this.hud?.hasOpenModal) {
       this.hud.closeModals();
       this.menu?.showPauseMenu();
@@ -1187,6 +1199,7 @@ export class GameCore implements Disposable {
       this.player.camera.lookAt(1.6, 1.3, -4.6);
     }
     if (this.player && this.interaction) {
+      this.player.setViewmodelVisible(this.state !== 'MENU' && !this.endCardActive);
       this.interaction.update(dt, this.player.camera, active);
     }
     this.input.endFrame();
