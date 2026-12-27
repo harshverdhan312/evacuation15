@@ -1067,6 +1067,11 @@ export class GameCore implements Disposable {
 
   private handleGlobalShortcuts(e: KeyboardEvent): void {
     if (e.repeat) return;
+    if (this.menu?.isControlsOpen && (e.code === 'Enter' || e.code === 'Space')) {
+      e.preventDefault();
+      this.menu.confirmControlsStart();
+      return;
+    }
     if (e.code === 'Escape' && this.menu?.closeSubModals()) {
       return;
     }
@@ -1409,7 +1414,11 @@ export class GameCore implements Disposable {
       this.interaction.update(dt, this.player.camera, active);
       this.hud?.updateCompass(
         this.player.getLookAngles().yaw,
-        this.state === 'PLAYING' && !this.hud.hasOpenModal && !this.menu?.isBlocking
+        this.startedPlaying && !this.endCardActive && !this.hud.hasOpenModal && !this.menu?.isBlocking,
+        this.player.position,
+        this.currentScene === this.aptScene && this.aptScene
+          ? this.aptScene.getCompassWaypoints()
+          : []
       );
     }
     this.input.endFrame();

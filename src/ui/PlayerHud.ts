@@ -37,7 +37,9 @@ export class PlayerHud implements Disposable {
   private readonly endOverlay: HTMLElement;
   private readonly endingChoiceOverlay: HTMLElement;
   private readonly compassEl: HTMLElement;
-  private readonly compassTrack: HTMLElement;
+  private readonly compassRing: HTMLElement;
+  private readonly compassBlips: HTMLElement;
+  private readonly compassHeading: HTMLElement;
   private readonly chapterCardEl: HTMLElement;
   private readonly fadeCurtain: HTMLElement;
 
@@ -241,17 +243,43 @@ export class PlayerHud implements Disposable {
       }
     });
 
+    // Physical circular tactical compass / radar dial in top-right corner.
     this.compassEl = document.createElement('div');
-    this.compassEl.className = 'hud-compass is-hidden';
-    this.compassEl.setAttribute('aria-hidden', 'true');
-    const centerTick = document.createElement('span');
-    centerTick.className = 'hud-compass-tick';
-    this.compassTrack = document.createElement('div');
-    this.compassTrack.className = 'hud-compass-track';
-    this.compassTrack.innerHTML =
-      '<span data-deg="0">N</span><span data-deg="45" class="is-e15">NE · E-15</span><span data-deg="90">E</span><span data-deg="135">SE</span><span data-deg="180">S</span><span data-deg="225">SW</span><span data-deg="270">W</span><span data-deg="315">NW</span>';
-    this.compassEl.appendChild(this.compassTrack);
-    this.compassEl.appendChild(centerTick);
+    this.compassEl.className = 'hud-radar is-hidden';
+    this.compassEl.setAttribute('aria-label', 'Compass & Nearby Targets');
+    const ticksHtml = Array.from({ length: 12 }, (_, i) => {
+      const deg = i * 30;
+      const major = i % 3 === 0 ? ' is-major' : '';
+      return `<i class="radar-tick${major}" style="transform: rotate(${deg}deg)"></i>`;
+    }).join('');
+    this.compassEl.innerHTML = `
+      <div class="radar-bezel">
+        <div class="radar-sweep"></div>
+        <div class="radar-cross-h"></div>
+        <div class="radar-cross-v"></div>
+        <div class="radar-ring-mid"></div>
+        <div class="radar-dial" data-role="ring">
+          ${ticksHtml}
+          <span class="radar-cardinal is-n">N</span>
+          <span class="radar-cardinal is-e">E</span>
+          <span class="radar-cardinal is-s">S</span>
+          <span class="radar-cardinal is-w">W</span>
+          <span class="radar-e15" title="Evacuation Zone E-15 (NE)">E-15</span>
+        </div>
+        <div class="radar-blips" data-role="blips"></div>
+        <div class="radar-player-arrow"></div>
+      </div>
+      <div class="radar-readout">
+        <span data-role="heading">000° N</span>
+      </div>
+      <div class="radar-legend">
+        <span><i class="leg-dot is-item"></i>ITEM</span>
+        <span><i class="leg-dot is-e15"></i>E-15</span>
+      </div>
+    `;
+    this.compassRing = this.compassEl.querySelector<HTMLElement>('[data-role="ring"]') ?? this.compassEl;
+    this.compassBlips = this.compassEl.querySelector<HTMLElement>('[data-role="blips"]') ?? this.compassEl;
+    this.compassHeading = this.compassEl.querySelector<HTMLElement>('[data-role="heading"]') ?? this.compassEl;
 
     this.chapterCardEl = document.createElement('div');
     this.chapterCardEl.className = 'chapter-card is-hidden';
@@ -480,23 +508,62 @@ export class PlayerHud implements Disposable {
     this.promptEl.classList.add('is-hidden');
   }
 
-  updateCompass(yawRad: number, visible: boolean): void {
+  updateCompass(
+    yawRad: number,
+    visible: boolean,
+    playerPos?: [number, number, number],
+    waypoints: Array<{ x: number; z: number; kind: 'item' | 'objective' | 'exit'; label: string }> = []
+  ): void {
     this.compassEl.classList.toggle('is-hidden', !visible);
     if (!visible) return;
-    // Map Three.js yaw (0 = -Z = North, -PI/2 = +X = East) to 0..360 heading.
+
+    // Three.js yaw: 0 = facing -Z (North), -PI/2 = facing +X (East).
     let headingDeg = ((-yawRad * 180) / Math.PI) % 360;
     if (headingDeg < 0) headingDeg += 360;
-    const markers = this.compassTrack.querySelectorAll<HTMLElement>('[data-deg]');
-    markers.forEach((el) => {
-      const deg = Number(el.getAttribute('data-deg') ?? '0');
-      const diff = ((deg - headingDeg + 540) % 360) - 180;
-      if (Math.abs(diff) > 88) {
-        el.style.opacity = '0';
-      } else {
-        el.style.opacity = String(Math.max(0.35, 1 - Math.abs(diff) / 96));
-        el.style.left = `${50 + (diff / 90) * 48}%`;
+
+    // Rotate the physical dial opposite the player's heading so facing direction stays UP.
+    this.compassRing.style.transform = `rotate(${-headingDeg}deg)`;
+
+    const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const dirLabel = dirs[Math.round(headingDeg / 45) % 8] ?? 'N';
+    this.compassHeading.textContent = `${String(Math.round(headingDeg)).padStart(3, '0')}° ${dirLabel}`;
+
+    // Plot live item / objective blips relative to Dan's position & facing angle!
+    if (!playerPos || waypoints.length === 0) {
+      if (this.compassBlips.childElementCount > 0) {
+        this.compassBlips.innerHTML = '';
       }
-    });
+      return;
+    }
+
+    const px = playerPos[0];
+    const pz = playerPos[2];
+    const maxWorldRange = 9.0;
+    const maxRadiusPct = 40; // Keep dots cleanly inside bezel ring.
+    const cosY = Math.cos(yawRad);
+    const sinY = Math.sin(yawRad);
+
+    let html = '';
+    for (const wp of waypoints) {
+      const dx = wp.x - px;
+      const dz = wp.z - pz;
+      // Transform world offset into player-relative space (forward = +up on dial).
+      const right = dx * cosY - dz * sinY;
+      const forward = -dx * sinY - dz * cosY;
+      const dist = Math.hypot(right, forward);
+      const norm = Math.min(1, dist / maxWorldRange);
+      const angle = Math.atan2(right, forward);
+      const rx = 50 + Math.sin(angle) * norm * maxRadiusPct;
+      const ry = 50 - Math.cos(angle) * norm * maxRadiusPct;
+      const cls =
+        wp.kind === 'exit'
+          ? 'is-exit'
+          : wp.kind === 'objective'
+            ? 'is-obj'
+            : 'is-item';
+      html += `<span class="radar-blip ${cls}" style="left:${rx.toFixed(1)}%;top:${ry.toFixed(1)}%" title="${escapeHtml(wp.label)}"></span>`;
+    }
+    this.compassBlips.innerHTML = html;
   }
 
   get hasOpenModal(): boolean {

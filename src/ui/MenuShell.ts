@@ -19,6 +19,7 @@ export class MenuShell implements Disposable {
   private readonly loadingEl: HTMLElement;
   private readonly mainMenuEl: HTMLElement;
   private readonly pauseEl: HTMLElement;
+  private readonly controlsEl: HTMLElement;
   private readonly settingsEl: HTMLElement;
   private readonly creditsEl: HTMLElement;
   private readonly vignetteEl: HTMLElement;
@@ -26,6 +27,7 @@ export class MenuShell implements Disposable {
   private activeMode: 'loading' | 'main' | 'pause' | 'playing' = 'loading';
   private activeSettingsTab: SettingsTab = 'graphics';
   private returnTo: 'main' | 'pause' = 'main';
+  private pendingStartAction: 'play' | 'continue' | 'new_game' | null = null;
   private hasSave = false;
   private unlockedChapter = 1;
   private confirmWipe = false;
@@ -65,10 +67,9 @@ export class MenuShell implements Disposable {
       }
       const action = target?.getAttribute('data-action');
       if (!action) return;
-      if (action === 'play') this.bus.emit('menu:action', { action: 'play' });
-      else if (action === 'continue') this.bus.emit('menu:action', { action: 'continue' });
-      else if (action === 'new_game') this.bus.emit('menu:action', { action: 'new_game' });
-      else if (action === 'settings') this.openSettings('main');
+      if (action === 'play' || action === 'continue' || action === 'new_game') {
+        this.openControlsBriefing(action);
+      } else if (action === 'settings') this.openSettings('main');
       else if (action === 'credits') this.openCredits();
     });
 
@@ -80,6 +81,7 @@ export class MenuShell implements Disposable {
         <h2>EVACUATION 15</h2>
         <div class="pause-buttons">
           <button type="button" class="btn-amber" data-action="resume">Resume</button>
+          <button type="button" class="btn-menu" data-action="controls">Controls Guide</button>
           <button type="button" class="btn-menu" data-action="restart">Restart Checkpoint</button>
           <button type="button" class="btn-menu" data-action="settings">Settings</button>
           <button type="button" class="btn-menu" data-action="main_menu">Main Menu</button>
@@ -91,9 +93,72 @@ export class MenuShell implements Disposable {
       const action = (e.target as HTMLElement | null)?.getAttribute('data-action');
       if (!action) return;
       if (action === 'resume') this.bus.emit('menu:action', { action: 'resume' });
+      else if (action === 'controls') this.openControlsBriefing(null);
       else if (action === 'restart') this.bus.emit('menu:action', { action: 'restart' });
       else if (action === 'settings') this.openSettings('pause');
       else if (action === 'main_menu') this.bus.emit('menu:action', { action: 'main_menu' });
+    });
+
+    this.controlsEl = document.createElement('div');
+    this.controlsEl.className = 'modal-overlay is-hidden';
+    this.controlsEl.innerHTML = `
+      <div class="controls-card" role="dialog" aria-label="Controls &amp; Instructions">
+        <div class="inv-header">
+          <div>
+            <p class="note-eyebrow">MISSION BRIEFING · PORT HALCYON</p>
+            <h3>Controls &amp; Commands</h3>
+          </div>
+          <button type="button" class="btn-ghost" data-action="close-controls">Back</button>
+        </div>
+        <div class="controls-grid">
+          <section class="ctrl-group">
+            <h4>Navigation</h4>
+            <div class="ctrl-row"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Move (or Arrow Keys)</span></div>
+            <div class="ctrl-row"><span><kbd>Mouse</kbd></span><span>Look around</span></div>
+            <div class="ctrl-row"><span><kbd>Shift</kbd></span><span>Sprint</span></div>
+            <div class="ctrl-row"><span><kbd>C</kbd> / <kbd>Ctrl</kbd></span><span>Crouch / Stealth</span></div>
+            <div class="ctrl-row"><span><kbd>Space</kbd></span><span>Jump</span></div>
+          </section>
+          <section class="ctrl-group">
+            <h4>Gear &amp; Interaction</h4>
+            <div class="ctrl-row"><span><kbd>E</kbd></span><span>Interact / Pick Up / Open</span></div>
+            <div class="ctrl-row"><span><kbd>F</kbd></span><span>Toggle Flashlight</span></div>
+            <div class="ctrl-row"><span><kbd>Tab</kbd> / <kbd>I</kbd></span><span>Open Backpack</span></div>
+            <div class="ctrl-row"><span><kbd>H</kbd></span><span>Quick Heal (Gauze / Kit)</span></div>
+            <div class="ctrl-row"><span><kbd>M</kbd></span><span>Mute / Unmute Audio</span></div>
+          </section>
+          <section class="ctrl-group">
+            <h4>Stealth &amp; Abilities (Ch 3–6)</h4>
+            <div class="ctrl-row"><span><kbd>G</kbd></span><span>Throw Distraction</span></div>
+            <div class="ctrl-row"><span><kbd>Q</kbd></span><span>Alien Perception</span></div>
+            <div class="ctrl-row"><span><kbd>RMB</kbd> / <kbd>LMB</kbd></span><span>Telekinesis Grab / Launch</span></div>
+            <div class="ctrl-row"><span><kbd>R</kbd></span><span>Energy Pulse</span></div>
+            <div class="ctrl-row"><span><kbd>V</kbd></span><span>Hold Energy Shield</span></div>
+          </section>
+          <section class="ctrl-group">
+            <h4>Saves &amp; System</h4>
+            <div class="ctrl-row"><span><kbd>F5</kbd></span><span>Quick Save</span></div>
+            <div class="ctrl-row"><span><kbd>F9</kbd></span><span>Quick Load</span></div>
+            <div class="ctrl-row"><span><kbd>Esc</kbd></span><span>Pause / Menu</span></div>
+            <div class="ctrl-tip">
+              <span class="dot-green"></span>
+              <span>Follow <strong>green floating pointers</strong> and the <strong>top-right radar compass</strong> to find supplies and your next objective.</span>
+            </div>
+          </section>
+        </div>
+        <div class="controls-footer">
+          <button type="button" class="btn-amber btn-hero" data-action="confirm-controls">Start Mission</button>
+        </div>
+      </div>
+    `;
+    this.controlsEl.addEventListener('click', (e) => {
+      const action = (e.target as HTMLElement | null)?.getAttribute('data-action');
+      if (action === 'close-controls') {
+        this.pendingStartAction = null;
+        this.controlsEl.classList.add('is-hidden');
+      } else if (action === 'confirm-controls') {
+        this.confirmControlsStart();
+      }
     });
 
     this.settingsEl = document.createElement('div');
@@ -134,6 +199,7 @@ export class MenuShell implements Disposable {
     container.appendChild(this.loadingEl);
     container.appendChild(this.mainMenuEl);
     container.appendChild(this.pauseEl);
+    container.appendChild(this.controlsEl);
     container.appendChild(this.settingsEl);
     container.appendChild(this.creditsEl);
 
@@ -143,9 +209,41 @@ export class MenuShell implements Disposable {
   get isBlocking(): boolean {
     return (
       this.activeMode !== 'playing' ||
+      !this.controlsEl.classList.contains('is-hidden') ||
       !this.settingsEl.classList.contains('is-hidden') ||
       !this.creditsEl.classList.contains('is-hidden')
     );
+  }
+
+  get isControlsOpen(): boolean {
+    return !this.controlsEl.classList.contains('is-hidden');
+  }
+
+  private openControlsBriefing(pending: 'play' | 'continue' | 'new_game' | null): void {
+    this.pendingStartAction = pending;
+    const btn = this.controlsEl.querySelector<HTMLButtonElement>('[data-action="confirm-controls"]');
+    if (btn) {
+      btn.textContent =
+        pending === 'continue'
+          ? 'Continue Mission'
+          : pending === 'new_game'
+            ? 'Start Fresh Game'
+            : pending === 'play'
+              ? 'Start Prologue'
+              : 'Resume Game';
+    }
+    this.controlsEl.classList.remove('is-hidden');
+  }
+
+  confirmControlsStart(): void {
+    const action = this.pendingStartAction;
+    this.pendingStartAction = null;
+    this.controlsEl.classList.add('is-hidden');
+    if (action) {
+      this.bus.emit('menu:action', { action });
+    } else {
+      this.bus.emit('menu:action', { action: 'resume' });
+    }
   }
 
   setLoadingProgress(pct01: number, label: string): void {
@@ -194,12 +292,18 @@ export class MenuShell implements Disposable {
     this.loadingEl.classList.add('is-hidden');
     this.mainMenuEl.classList.add('is-hidden');
     this.pauseEl.classList.add('is-hidden');
+    this.controlsEl.classList.add('is-hidden');
     this.settingsEl.classList.add('is-hidden');
     this.creditsEl.classList.add('is-hidden');
   }
 
   closeSubModals(): boolean {
     let closed = false;
+    if (!this.controlsEl.classList.contains('is-hidden')) {
+      this.pendingStartAction = null;
+      this.controlsEl.classList.add('is-hidden');
+      closed = true;
+    }
     if (!this.settingsEl.classList.contains('is-hidden')) {
       this.settingsEl.classList.add('is-hidden');
       closed = true;
@@ -510,6 +614,7 @@ export class MenuShell implements Disposable {
     this.loadingEl.remove();
     this.mainMenuEl.remove();
     this.pauseEl.remove();
+    this.controlsEl.remove();
     this.settingsEl.remove();
     this.creditsEl.remove();
   }

@@ -215,6 +215,24 @@ class SlidingGlassDoor implements InteractableEntity {
  * bathroom, entry hall evac map/keys, sliding glass balcony door, and a live
  * exterior vista with police strobes, smoke plumes, and helicopter flyover.
  */
+export interface CompassWaypoint {
+  x: number;
+  z: number;
+  kind: 'item' | 'objective' | 'exit';
+  label: string;
+}
+
+interface AptBeacon {
+  id: string;
+  group: THREE.Group;
+  baseY: number;
+  x: number;
+  z: number;
+  kind: 'item' | 'objective' | 'exit';
+  label: string;
+  isActive: () => boolean;
+}
+
 export class Apartment4BScene implements Disposable {
   readonly scene: THREE.Scene;
   readonly spawnPos: [number, number, number] = [-3.0, 0, -2.5];
@@ -249,6 +267,7 @@ export class Apartment4BScene implements Disposable {
 
   private elapsed = 0;
   private balconyTriggered = false;
+  private readonly beacons: AptBeacon[] = [];
 
   constructor(deps: Apt4BDeps) {
     this.deps = deps;
@@ -399,8 +418,163 @@ export class Apartment4BScene implements Disposable {
     // Lived-in architectural trim (baseboards, window mullions, linen curtains).
     this.buildArchitecturalDetails();
 
+    this.buildItemBeacons();
     this.assets.trackObject3D(SCENE_SCOPE, this.scene);
     this.applyQuality(deps.initialPreset);
+  }
+
+  /**
+   * Adds glowing green floating diamond pointers + subtle rings above every
+   * collectible item and objective inside Apartment 4B so players immediately
+   * spot what to grab and where to go.
+   */
+  private buildItemBeacons(): void {
+    const specs: Array<{
+      id: string;
+      x: number;
+      y: number;
+      z: number;
+      kind: 'item' | 'objective' | 'exit';
+      label: string;
+      isActive: () => boolean;
+    }> = [
+      {
+        id: 'phone',
+        x: -2.78,
+        y: 0.96,
+        z: -3.44,
+        kind: 'item',
+        label: 'Phone',
+        isActive: () => !this.deps.inventory.hasItem('phone'),
+      },
+      {
+        id: 'gauze',
+        x: -4.85,
+        y: 1.24,
+        z: 2.15,
+        kind: 'item',
+        label: 'Gauze',
+        isActive: () => !this.deps.inventory.hasItem('gauze'),
+      },
+      {
+        id: 'water',
+        x: 3.85,
+        y: 1.38,
+        z: 3.72,
+        kind: 'item',
+        label: 'Water',
+        isActive: () => !this.deps.inventory.hasItem('water'),
+      },
+      {
+        id: 'flashlight',
+        x: 2.55,
+        y: 0.98,
+        z: 3.38,
+        kind: 'item',
+        label: 'Flashlight',
+        isActive: () => !this.deps.inventory.hasItem('flashlight'),
+      },
+      {
+        id: 'battery',
+        x: 3.45,
+        y: 0.98,
+        z: 3.38,
+        kind: 'item',
+        label: 'Battery',
+        isActive: () => !this.deps.inventory.hasItem('battery'),
+      },
+      {
+        id: 'apt_keys',
+        x: 1.32,
+        y: 1.66,
+        z: 4.12,
+        kind: 'item',
+        label: 'Keys',
+        isActive: () => !this.deps.inventory.hasItem('apt_keys'),
+      },
+      {
+        id: 'balcony',
+        x: 2.2,
+        y: 1.48,
+        z: -4.55,
+        kind: 'objective',
+        label: 'Balcony',
+        isActive: () => !this.deps.narrative.hasFlag('prologue.balcony_seen'),
+      },
+      {
+        id: 'laptop',
+        x: 0.32,
+        y: 1.32,
+        z: -2.92,
+        kind: 'objective',
+        label: 'Laptop',
+        isActive: () =>
+          this.deps.narrative.hasFlag('prologue.balcony_seen') &&
+          !this.deps.narrative.hasFlag('prologue.broadcast_watched'),
+      },
+      {
+        id: 'exit',
+        x: 0.55,
+        y: 1.68,
+        z: 4.12,
+        kind: 'exit',
+        label: 'Exit',
+        isActive: () => this.checkSuppliesReady(),
+      },
+    ];
+
+    const itemMat = new THREE.MeshBasicMaterial({ color: '#39f085' });
+    const objMat = new THREE.MeshBasicMaterial({ color: '#38e8d6' });
+    const exitMat = new THREE.MeshBasicMaterial({ color: '#ffbe4d' });
+    const diamondGeom = new THREE.OctahedronGeometry(0.11, 0);
+    const arrowGeom = new THREE.ConeGeometry(0.085, 0.19, 4);
+    const ringGeom = new THREE.RingGeometry(0.16, 0.22, 20);
+
+    for (const s of specs) {
+      const grp = new THREE.Group();
+      grp.position.set(s.x, s.y, s.z);
+      const mat = s.kind === 'exit' ? exitMat : s.kind === 'objective' ? objMat : itemMat;
+
+      const diamond = new THREE.Mesh(diamondGeom, mat);
+      diamond.position.y = 0.22;
+      grp.add(diamond);
+
+      const arrow = new THREE.Mesh(arrowGeom, mat);
+      arrow.rotation.x = Math.PI;
+      arrow.position.y = 0.0;
+      grp.add(arrow);
+
+      const ringMat = mat.clone();
+      ringMat.side = THREE.DoubleSide;
+      ringMat.transparent = true;
+      ringMat.opacity = 0.72;
+      const ring = new THREE.Mesh(ringGeom, ringMat);
+      ring.rotation.x = -Math.PI * 0.5;
+      ring.position.y = -0.18;
+      grp.add(ring);
+
+      this.scene.add(grp);
+      this.beacons.push({
+        id: s.id,
+        group: grp,
+        baseY: s.y,
+        x: s.x,
+        z: s.z,
+        kind: s.kind,
+        label: s.label,
+        isActive: s.isActive,
+      });
+    }
+  }
+
+  getCompassWaypoints(): CompassWaypoint[] {
+    const out: CompassWaypoint[] = [];
+    for (const b of this.beacons) {
+      if (b.isActive()) {
+        out.push({ x: b.x, z: b.z, kind: b.kind, label: b.label });
+      }
+    }
+    return out;
   }
 
   private buildArchitecturalDetails(): void {
@@ -529,7 +703,19 @@ export class Apartment4BScene implements Disposable {
   fixedUpdate(fixedDt: number, playerPos: [number, number, number]): void {
     this.elapsed += fixedDt;
 
-    // Subtle pulsing alert screens draw eye naturally without glowing waypoint arrows.
+    // Animate glowing green item & objective pointer beacons!
+    for (let i = 0; i < this.beacons.length; i++) {
+      const b = this.beacons[i];
+      if (!b) continue;
+      const show = b.isActive();
+      b.group.visible = show;
+      if (show) {
+        b.group.position.y = b.baseY + Math.sin(this.elapsed * 3.8 + i * 0.9) * 0.085;
+        b.group.rotation.y += fixedDt * 1.9;
+      }
+    }
+
+    // Subtle pulsing alert screens draw eye naturally.
     const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 4.5);
     if (!this.deps.narrative.hasFlag('prologue.broadcast_watched')) {
       this.laptopScreenMat.emissiveIntensity = 1.0 + pulse * 1.4;
